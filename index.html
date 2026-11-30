@@ -1558,9 +1558,38 @@
         return false;
       }
 
+      function getSavedWipeEpoch() {
+        const sEpoch = Number(state && state.lastWipeEpoch) || 0;
+        let lsEpoch = 0;
+        try { lsEpoch = Number(localStorage.getItem('nassib_last_wipe_epoch')) || 0; } catch (e) {}
+        return Math.max(sEpoch, lsEpoch);
+      }
+
+      function saveWipeEpoch(epochVal) {
+        const v = Number(epochVal) || 0;
+        state.lastWipeEpoch = v;
+        try { localStorage.setItem('nassib_last_wipe_epoch', String(v)); } catch (e) {}
+      }
+
       function applyGlobalWipeLocally(newEpoch) {
+        const cloudEp = Number(newEpoch) || 0;
+        const localEp = getSavedWipeEpoch();
+        if (cloudEp <= localEp) return false;
+
+        // If brand-new install with no operational data yet, silently sync the epoch without wiping settings
+        const hasOperationalData = (state.trips && state.trips.length > 0)
+          || (state.inspections && state.inspections.length > 0)
+          || !!state.activeTrip
+          || (state.driverLastLocations && Object.keys(state.driverLastLocations).length > 0);
+        if (localEp === 0 && !hasOperationalData) {
+          saveWipeEpoch(cloudEp);
+          saveState();
+          return false;
+        }
+
         const keepPass = state.supervisorPassword;
         const keepName = state.driverName;
+        const keepCode = state.vehicleCode;
         const keepType = state.vehicleType;
         const keepEmp = state.employeeCode;
         const keepVer = state.nameVerified;
@@ -1569,12 +1598,13 @@
         state = defaultState();
         state.supervisorPassword = keepPass;
         state.driverName = keepName;
+        state.vehicleCode = keepCode;
         state.vehicleType = keepType;
         state.employeeCode = keepEmp;
         state.nameVerified = keepVer;
         state.darkMode = keepDark;
         state.ringtonePreset = keepRing;
-        state.lastWipeEpoch = newEpoch || Date.now();
+        saveWipeEpoch(cloudEp);
         selectedSupDriver = null;
         saveState();
         renderAll();
@@ -1582,6 +1612,7 @@
           renderSupervisorDashboard();
         }
         showToast('تم تصفير جميع البيانات على كافة الأجهزة بنجاح', 'info');
+        return true;
       }
 
       async function pullCloudDataFromSupabase() {
@@ -1606,9 +1637,8 @@
               }
             }
             const wipeRow = cfgRes.data.find(r => r.key === 'wipe_epoch');
-            if (wipeRow && Number(wipeRow.value) > (Number(state.lastWipeEpoch) || 0)) {
-              applyGlobalWipeLocally(Number(wipeRow.value));
-              return;
+            if (wipeRow && Number(wipeRow.value) > getSavedWipeEpoch()) {
+              if (applyGlobalWipeLocally(Number(wipeRow.value))) return;
             }
           }
           let changed = false;
@@ -1656,20 +1686,7 @@
             const existingAlerts = new Set(state.alerts.map(a => a.id));
             alertRes.data.forEach(a => {
               if (a.message === '__WIPE_ALL__') {
-                if (state.lastWipeId !== a.id) {
-                  const keepPass = state.supervisorPassword;
-                  const keepName = state.driverName;
-                  const keepType = state.vehicleType;
-                  state = defaultState();
-                  state.supervisorPassword = keepPass;
-                  state.driverName = keepName;
-                  state.vehicleType = keepType;
-                  state.lastWipeId = a.id;
-                  saveState();
-                  renderAll();
-                  showToast('تم تصفير البيانات من قِبل المشرف', 'info');
-                }
-                return;
+                return; // Handled exclusively via wipe_epoch to prevent repeat wipes
               }
               if (a.message === '__LOC_PING__') {
                 const target = (a.target_driver_name || '').trim();
@@ -1713,15 +1730,17 @@
           sbStatusText = 'متصل بقاعدة البيانات Supabase ✓';
 
           // 1. Check global wipe_epoch FIRST before merging anything
-          if (data.wipe_epoch && Number(data.wipe_epoch) > (Number(state.lastWipeEpoch) || 0)) {
-            applyGlobalWipeLocally(Number(data.wipe_epoch));
-            if (Array.isArray(data.drivers)) state.registeredDrivers = data.drivers;
-            saveState();
-            if (!document.getElementById('supervisorPanelModal').classList.contains('hidden')) {
-              renderSupervisorDashboard();
-              renderDriverPinsOnMap(null);
+          if (data.wipe_epoch && Number(data.wipe_epoch) > getSavedWipeEpoch()) {
+            const wipedNow = applyGlobalWipeLocally(Number(data.wipe_epoch));
+            if (wipedNow) {
+              if (Array.isArray(data.drivers)) state.registeredDrivers = data.drivers;
+              saveState();
+              if (!document.getElementById('supervisorPanelModal').classList.contains('hidden')) {
+                renderSupervisorDashboard();
+                renderDriverPinsOnMap(null);
+              }
+              return;
             }
-            return;
           }
 
           let changed = true;
@@ -2698,9 +2717,8 @@
         if (sbClient) {
           try {
             const { data: cfg } = await sbClient.from('app_settings').select('key,value').eq('key', 'wipe_epoch').maybeSingle();
-            if (cfg && Number(cfg.value) > (Number(state.lastWipeEpoch) || 0)) {
-              applyGlobalWipeLocally(Number(cfg.value));
-              return;
+            if (cfg && Number(cfg.value) > getSavedWipeEpoch()) {
+              if (applyGlobalWipeLocally(Number(cfg.value))) return;
             }
           } catch (e) {}
         }
@@ -4196,7 +4214,7 @@
         state.supervisorPassword = savedPass;
         state.darkMode = keepDark;
         state.ringtonePreset = keepRing;
-        state.lastWipeEpoch = wipeId ? Number(wipeId) : Date.now();
+        saveWipeEpoch(wipeId ? Number(wipeId) : Date.now());
         selectedSupDriver = null;
         saveState();
         renderSupervisorDashboard();
