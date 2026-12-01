@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#062825" />
   <title>الهيئة العامة للمنافذ والجمارك — منفذ نصيب | النقل الداخلي</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js" defer onload="if(window.lucide)lucide.createIcons()"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
@@ -610,21 +610,21 @@
 
         <div class="space-y-3.5 my-auto">
           <div class="grid grid-cols-2 gap-3 sm:gap-4">
-            <button id="tileInternalTrip" type="button" class="tile-btn group relative overflow-hidden rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-[#0f294d] via-[#133b6e] to-[#0284c7] text-white border border-sky-400/30 shadow-lg hover:shadow-xl flex flex-col items-center justify-between text-center min-h-[195px]">
+            <button id="tileInternalTrip" type="button" class="tile-btn group relative overflow-hidden rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-[#1e3a8a] via-[#1d4ed8] to-[#0284c7] text-white border-2 border-amber-300/70 shadow-lg hover:shadow-xl flex flex-col items-center justify-between text-center min-h-[195px]">
               <div class="w-full flex items-center justify-between gap-1">
-                <span class="w-2.5 h-2.5 rounded-full bg-sky-300 shadow-[0_0_8px_#7dd3fc] shrink-0"></span>
-                <span id="tileTripCount" class="px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-white/15 text-sky-100 border border-white/20 whitespace-nowrap">0 حركة</span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-300 shrink-0"></span>
+                <span id="tileTripCount" class="px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-white/15 text-amber-100 border border-white/25 whitespace-nowrap">0 حركة</span>
               </div>
               <div class="flex flex-col items-center gap-2.5 my-auto px-1">
-                <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/15 border border-white/25 text-white flex items-center justify-center shadow-inner group-hover:scale-105 transition">
+                <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-amber-400/25 border border-amber-300/70 text-amber-200 flex items-center justify-center shadow-inner group-hover:scale-105 transition">
                   <i data-lucide="navigation" class="w-7 h-7 sm:w-8 sm:h-8"></i>
                 </div>
                 <div>
-                  <div class="text-base sm:text-lg font-black text-white leading-snug">نقل داخلي</div>
-                  <div class="text-[11px] font-semibold text-sky-100/90 mt-0.5 leading-snug">بدء جولة جديدة</div>
+                  <div class="text-base sm:text-lg font-black text-white leading-snug">انطلاق جولة</div>
+                  <div class="text-[11px] font-semibold text-sky-100 mt-0.5 leading-snug">بدء حركة نقل داخلي</div>
                 </div>
               </div>
-              <div class="w-full text-xs font-black text-[#0f294d] bg-white rounded-xl py-2 px-2 shadow-sm">انطلاق جولة</div>
+              <div class="w-full text-xs font-black text-slate-950 bg-amber-400 rounded-xl py-2 px-2 shadow-sm">🚀 انطلاق جولة</div>
             </button>
 
             <button id="tileArrivalAction" type="button" class="tile-btn group relative overflow-hidden rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-600 text-white border border-emerald-300/30 shadow-lg hover:shadow-xl flex flex-col items-center justify-between text-center min-h-[195px]">
@@ -746,19 +746,27 @@
               <p class="text-[11px] font-bold text-slate-500">اضغط على أي نقطة لوضع إشارة (✓) عند التعبئة — تُحفظ وتُرسل للمشرف تلقائياً</p>
             </div>
           </div>
-          <input id="waterDateFilter" type="date" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs font-black" />
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <input id="waterSearchInput" type="text" placeholder="ابحث عن نقطة ماء..." class="flex-1 sm:w-44 px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs font-bold" />
+            <input id="waterDateFilter" type="date" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-xs font-black" />
+          </div>
         </div>
 
-        <!-- الأعلى: مياه الشرب (شريط أزرق واضح) -->
+        <!-- الأعلى: مياه الشرب (شريط أزرق واضح + شريط إنجاز) -->
         <div class="bg-white rounded-3xl overflow-hidden border-2 border-sky-500 shadow-sm">
-          <div class="bg-gradient-to-l from-sky-700 to-blue-600 text-white px-4 py-3 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-lg">💧</span>
-              <h3 class="text-sm sm:text-base font-black">أولاً: مياه الشرب (للشرب فقط)</h3>
+          <div class="bg-gradient-to-l from-sky-700 to-blue-600 text-white px-4 py-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">💧</span>
+                <h3 class="text-sm sm:text-base font-black">أولاً: مياه الشرب (للشرب فقط)</h3>
+              </div>
+              <span id="waterDrinkCountBadge" class="px-2.5 py-0.5 rounded-full bg-white text-sky-900 text-[11px] font-black">0 / 39</span>
             </div>
-            <span id="waterDrinkCountBadge" class="px-2.5 py-0.5 rounded-full bg-white text-sky-900 text-[11px] font-black">0 / 39</span>
+            <div class="w-full h-1.5 bg-white/25 rounded-full overflow-hidden">
+              <div id="waterDrinkProgressBar" class="h-full bg-emerald-300 transition-all duration-300" style="width:0%"></div>
+            </div>
           </div>
-          <div id="waterDrinkingList" class="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+          <div id="waterDrinkingList" class="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
         </div>
 
         <!-- فاصل بارز وملفت للنظر لمنع أي خطأ بين مياه الشرب ومياه الغسيل -->
@@ -770,12 +778,17 @@
 
         <!-- الأسفل: مياه الغسيل (شريط زيتي/برتقالي مميز تماماً) -->
         <div class="bg-white rounded-3xl overflow-hidden border-2 border-amber-600 shadow-sm">
-          <div class="bg-gradient-to-l from-amber-700 to-orange-700 text-white px-4 py-3 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-lg">🚿</span>
-              <h3 class="text-sm sm:text-base font-black">ثانياً: مياه الغسيل (للغسيل فقط)</h3>
+          <div class="bg-gradient-to-l from-amber-700 to-orange-700 text-white px-4 py-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🚿</span>
+                <h3 class="text-sm sm:text-base font-black">ثانياً: مياه الغسيل (للغسيل فقط)</h3>
+              </div>
+              <span id="waterWashCountBadge" class="px-2.5 py-0.5 rounded-full bg-white text-amber-900 text-[11px] font-black">0 / 13</span>
             </div>
-            <span id="waterWashCountBadge" class="px-2.5 py-0.5 rounded-full bg-white text-amber-900 text-[11px] font-black">0 / 13</span>
+            <div class="w-full h-1.5 bg-white/25 rounded-full overflow-hidden">
+              <div id="waterWashProgressBar" class="h-full bg-amber-200 transition-all duration-300" style="width:0%"></div>
+            </div>
           </div>
           <div id="waterWashingList" class="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
         </div>
@@ -1253,10 +1266,14 @@
                 <h4 id="supDetailDriverTitle" class="text-sm sm:text-base font-black navy-brand">—</h4>
                 <p id="supDetailOdoInfo" class="text-xs font-bold text-slate-600 mt-0.5 leading-relaxed">—</p>
               </div>
-              <div class="flex items-center gap-2">
-                <button id="supPreviewDriverA4Btn" type="button" class="px-3.5 py-2 rounded-xl bg-[#0f294d] hover:bg-slate-800 text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button id="supPreviewDriverA4Btn" type="button" class="px-3 py-2 rounded-xl bg-[#0f294d] hover:bg-slate-800 text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition">
                   <i data-lucide="file-text" class="w-4 h-4"></i>
-                  <span>معاينة العمل بصورة A4</span>
+                  <span>معاينة A4</span>
+                </button>
+                <button id="supDeleteDriverRecordBtn" type="button" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black flex items-center gap-1.5 shadow-sm transition">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  <span>حذف سجل السائق</span>
                 </button>
                 <button id="supCloseDetailBtn" type="button" class="p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200">
                   <i data-lucide="x" class="w-4 h-4"></i>
@@ -1273,6 +1290,7 @@
                     <th class="p-2.5">المسار</th>
                     <th class="p-2.5">أمر الحركة</th>
                     <th class="p-2.5">الوقت (12س)</th>
+                    <th class="p-2.5 text-center">إجراء</th>
                   </tr>
                 </thead>
                 <tbody id="supDetailTripsBody" class="divide-y divide-slate-100"></tbody>
@@ -1354,11 +1372,19 @@
                 </div>
               </div>
               <div id="supMapQuickDriversBar" class="bg-slate-800/95 px-2.5 py-1.5 flex items-center gap-1.5 overflow-x-auto border-b border-slate-700 shrink-0 hidden"></div>
+              <div class="bg-slate-800 px-2.5 py-1.5 flex items-center justify-between gap-2 border-b border-slate-700 shrink-0 flex-wrap">
+                <div class="flex items-center gap-1.5">
+                  <button id="mapModeGmapsBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-black">خريطة جوجل</button>
+                  <button id="mapModeRadarBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-black">مسار السير الحر (إصبع واحد)</button>
+                </div>
+                <a id="supMapTrailGmapsLink" href="https://www.google.com/maps/search/?api=1&query=32.52861,36.20083" target="_blank" rel="noopener noreferrer" class="text-[11px] font-black text-amber-300 hover:underline">عرض مسار السير في جوجل ↗</a>
+              </div>
               <div class="relative w-full flex-1 flex flex-col bg-slate-100">
                 <div id="supMapLoader" class="hidden absolute inset-0 z-10 bg-slate-900/40 flex items-center justify-center pointer-events-none">
                   <span class="px-3 py-1.5 rounded-full bg-slate-900 text-white text-xs font-black shadow-lg">جارٍ تحميل الخريطة...</span>
                 </div>
                 <iframe id="supGoogleMapIframe" title="خريطة تتبع السائقين" src="https://maps.google.com/maps?q=32.52861,36.20083&t=k&z=16&hl=ar&output=embed" class="w-full h-[360px] sm:h-[430px] border-0 bg-slate-100 flex-1" loading="eager" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+                <canvas id="supTrailRadarCanvas" class="hidden w-full h-[360px] sm:h-[430px] bg-[#0b192c] flex-1 cursor-grab active:cursor-grabbing" style="touch-action:none;"></canvas>
               </div>
             </div>
 
@@ -1474,6 +1500,51 @@
           </div>
         </div>
 
+      </div>
+    </div>
+  </div>
+
+  <!-- Supervisor Edit Trip Modal -->
+  <div id="supEditTripModal" class="no-print hidden fixed inset-0 z-[70] bg-slate-900/75 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-[#0f294d] text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="text-sm font-black">تعديل حركة السائق (يتحدث لدى السائق تلقائياً)</h3>
+        <button data-close-modal="supEditTripModal" type="button" class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3">
+        <input id="editTripIdInput" type="hidden" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="editTripFromInput" class="block text-xs font-extrabold text-slate-700 mb-1">نقطة الانطلاق</label>
+            <input id="editTripFromInput" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900" />
+          </div>
+          <div>
+            <label for="editTripToInput" class="block text-xs font-extrabold text-slate-700 mb-1">نقطة الوصول</label>
+            <input id="editTripToInput" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900" />
+          </div>
+          <div>
+            <label for="editTripVehTypeInput" class="block text-xs font-extrabold text-slate-700 mb-1">نوع الآلية</label>
+            <input id="editTripVehTypeInput" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900" />
+          </div>
+          <div>
+            <label for="editTripVehCodeInput" class="block text-xs font-extrabold text-slate-700 mb-1">كود الآلية</label>
+            <input id="editTripVehCodeInput" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900" />
+          </div>
+          <div>
+            <label for="editTripOrderInput" class="block text-xs font-extrabold text-slate-700 mb-1">أمر الحركة</label>
+            <input id="editTripOrderInput" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900" />
+          </div>
+          <div>
+            <label for="editTripDateInput" class="block text-xs font-extrabold text-slate-700 mb-1">التاريخ</label>
+            <input id="editTripDateInput" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold text-slate-900" />
+          </div>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <button id="saveSupEditTripBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow">حفظ التعديل وتحديث السائق ✓</button>
+          <button data-close-modal="supEditTripModal" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-black">إلغاء</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1650,15 +1721,22 @@
           const uid = await ensureSupabaseSession();
           if (!uid) return;
           await upsertDriverProfileToSupabase(uid);
+          if (!Array.isArray(state.myTrail)) state.myTrail = [];
+          const lastPt = state.myTrail[state.myTrail.length - 1];
+          const movedEnough = !lastPt || (Math.abs(lastPt.lat - locObj.lat) + Math.abs(lastPt.lng - locObj.lng)) > 0.00012;
+          if (movedEnough) {
+            state.myTrail.push({ lat: Number(locObj.lat.toFixed(6)), lng: Number(locObj.lng.toFixed(6)), t: getTrueNowIso() });
+            if (state.myTrail.length > 25) state.myTrail = state.myTrail.slice(-25);
+          }
           await sbClient.from('driver_locations').upsert({
             driver_id: uid,
             driver_name: (locObj.driverName || state.driverName || 'سائق').trim(),
             emp_number: parseInt(state.employeeCode, 10) || null,
             vehicle_code: locObj.vehicleCode || state.vehicleCode || '—',
-            zone: 'تتبع مباشر',
+            zone: JSON.stringify({ trail: state.myTrail }),
             lat: locObj.lat,
             lng: locObj.lng,
-            updated_at: locObj.updatedAt || new Date().toISOString()
+            updated_at: locObj.updatedAt || getTrueNowIso()
           }, { onConflict: 'driver_id' });
         } catch (e) {}
       }
@@ -1789,9 +1867,9 @@
           const uid = await ensureSupabaseSession();
           if (!uid) return;
           const [tripsRes, inspRes, alertRes, cfgRes] = await Promise.all([
-            sbClient.from('trips').select('*').order('created_at', { ascending: false }).limit(50),
-            sbClient.from('inspections').select('*').order('created_at', { ascending: false }).limit(30),
-            sbClient.from('alerts').select('*').order('created_at', { ascending: false }).limit(20),
+            sbClient.from('trips').select('*').order('created_at', { ascending: false }).limit(300),
+            sbClient.from('inspections').select('*').order('created_at', { ascending: false }).limit(100),
+            sbClient.from('alerts').select('*').order('created_at', { ascending: false }).limit(30),
             sbClient.from('app_settings').select('key,value').in('key', ['allow_name_change', 'wipe_epoch'])
           ]);
           if (cfgRes && !cfgRes.error && Array.isArray(cfgRes.data)) {
@@ -1812,13 +1890,15 @@
           let changed = false;
           if (!tripsRes.error && Array.isArray(tripsRes.data)) {
             sbStatusText = 'متصل بقاعدة البيانات Supabase ✓';
+            const cloudIds = new Set();
             const existingMap = new Map(state.trips.map(t => [t.id, t]));
             tripsRes.data.forEach(r => {
+              cloudIds.add(r.id);
               const ex = existingMap.get(r.id);
               if (!ex) {
                 state.trips.push({
                   id: r.id, date: r.trip_date, type: r.trip_type,
-                  driverName: r.driver_name || state.driverName || 'سائق',
+                  driverName: (r.driver_name || state.driverName || 'سائق').trim(),
                   driverPhone: r.driver_phone || state.driverPhone || '',
                   vehicleCode: r.vehicle_code, vehicleType: r.vehicle_type,
                   from: r.from_point, to: r.to_point, orderBy: r.order_by,
@@ -1827,11 +1907,19 @@
                   archived: !!r.archived, pendingSync: false
                 });
                 changed = true;
-              } else if (r.end_time && !ex.endTime) {
-                ex.endTime = r.end_time;
-                changed = true;
+              } else {
+                if (r.from_point && ex.from !== r.from_point) { ex.from = r.from_point; changed = true; }
+                if (r.to_point && ex.to !== r.to_point) { ex.to = r.to_point; changed = true; }
+                if (r.vehicle_code && ex.vehicleCode !== r.vehicle_code) { ex.vehicleCode = r.vehicle_code; changed = true; }
+                if (r.vehicle_type && ex.vehicleType !== r.vehicle_type) { ex.vehicleType = r.vehicle_type; changed = true; }
+                if (r.order_by && ex.orderBy !== r.order_by) { ex.orderBy = r.order_by; changed = true; }
+                if (r.trip_date && ex.date !== r.trip_date) { ex.date = r.trip_date; changed = true; }
+                if (r.end_time && ex.endTime !== r.end_time) { ex.endTime = r.end_time; changed = true; }
               }
             });
+            const beforeLen = state.trips.length;
+            state.trips = state.trips.filter(t => t.pendingSync || cloudIds.has(t.id));
+            if (state.trips.length !== beforeLen) changed = true;
           } else if (tripsRes.error) {
             sbStatusText = 'متصل بالخادم (يرجى تفعيل الجداول)';
           }
@@ -1858,7 +1946,27 @@
             const existingAlerts = new Set(state.alerts.map(a => a.id));
             alertRes.data.forEach(a => {
               if (a.message === '__WIPE_ALL__') {
-                return; // Handled exclusively via wipe_epoch to prevent repeat wipes
+                return;
+              }
+              if (a.message === '__DRIVER_DELETED__') {
+                const target = normalizeArabic(a.target_driver_name || '');
+                const mine = normalizeArabic(state.driverName || '');
+                const proc = state.processedDeleteIds || [];
+                if (mine && target && mine === target && !proc.includes(a.id)) {
+                  state.processedDeleteIds = [...proc, a.id];
+                  state.trips = [];
+                  state.waterLogs = {};
+                  state.activeTrip = null;
+                  try { localStorage.removeItem('nassib_active_trip_backup'); } catch (e) {}
+                  state.alerts.unshift({
+                    id: 'del_' + a.id, targetType: 'driver', targetDriver: state.driverName,
+                    message: 'تم حذف سجلك من قِبل المشرف', time: a.created_at || getTrueNowIso(), read: false
+                  });
+                  saveState();
+                  renderAll();
+                  showToast('تم الحذف من قبل المشرف', 'warning');
+                }
+                return;
               }
               if (a.message === '__LOC_PING__') {
                 const target = (a.target_driver_name || '').trim();
@@ -1973,11 +2081,17 @@
                 const empNum = l.emp_number || prof.emp_number || prof.employee_code || '';
                 const dName = l.driver_name || prof.full_name || l.vehicle_code || l.driver_id;
                 const key = l.driver_id || dName;
+                let trailArr = [];
+                try {
+                  const zObj = JSON.parse(l.zone || '{}');
+                  if (Array.isArray(zObj.trail)) trailArr = zObj.trail;
+                } catch (e) {}
                 nextLocs[key] = {
                   driverName: dName,
                   employeeCode: empNum ? String(empNum) : '',
                   vehicleCode: l.vehicle_code || prof.vehicle_code || '—',
-                  lat: l.lat, lng: l.lng, updatedAt: l.updated_at
+                  lat: l.lat, lng: l.lng, updatedAt: l.updated_at,
+                  trail: trailArr
                 };
               }
             });
@@ -1988,7 +2102,7 @@
           if (Array.isArray(data.alerts)) {
             const prevRead = new Set(state.alerts.filter(a => a.read).map(a => a.id));
             state.alerts = data.alerts
-              .filter(a => a.message !== '__LOC_PING__' && a.message !== '__WIPE_ALL__')
+              .filter(a => a.message !== '__LOC_PING__' && a.message !== '__WIPE_ALL__' && a.message !== '__DRIVER_DELETED__')
               .map(a => ({
                 id: a.id, targetType: a.target_all ? 'all' : 'driver',
                 targetDriver: a.target_driver_name || '',
@@ -2021,6 +2135,8 @@
         streets: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}.jpg'
       };
       const POINTS = [
+        'مغادرون',
+        'قادمون',
         'الصفر السوري',
         'الصفر الأردني',
         'الهنكار السياحي',
@@ -2901,7 +3017,14 @@
             : `تم تأكيد الوصول إلى ${finished.to} وتسجيل الوقت تلقائياً`,
           'success'
         );
-        if (!isOffline()) { pushTripToSupabase(finished).then(ok => { if (ok) { saveState(); renderSyncUI(); } }); }
+        if (!isOffline()) {
+          pushTripToSupabase(finished).then(ok => {
+            if (ok) { saveState(); renderSyncUI(); }
+            else {
+              setTimeout(() => { if (finished.pendingSync && !isOffline()) pushTripToSupabase(finished).then(ok2 => { if (ok2) { saveState(); renderSyncUI(); } }); }, 4000);
+            }
+          });
+        }
       }
 
       function renderPointChips() {
@@ -2993,7 +3116,13 @@
 
         for (const t of state.trips) {
           if (t.pendingSync) {
-            await pushTripToSupabase(t);
+            const ok = await pushTripToSupabase(t);
+            if (ok) synced++;
+          }
+        }
+        for (const wRec of Object.values(state.waterLogs || {})) {
+          if (wRec && wRec.pendingSync) {
+            await syncWaterLogToSupabase(wRec, true);
             synced++;
           }
         }
@@ -3323,10 +3452,11 @@
                 for (let i = 0; i < files.length; i++) {
                   const pm = pagesMeta[i] || { date: dateRef, vehicleType: state.vehicleType || 'آلية', vehicleCode: state.vehicleCode || '—' };
                   const dayCap = formatArabicDateWithWeekday(pm.date);
-                  const vehCap = `الآلية: ${pm.vehicleType} (${pm.vehicleCode})`;
+                  const drvCap = (state.driverName || 'السائق').trim();
+                  const vehCap = `تقرير النقل الداخلي (${pm.vehicleType} ${pm.vehicleCode})`;
                   const pageCaption = files.length > 1
-                    ? `${dayCap} — ${vehCap} — ورقة ${i + 1} من ${files.length}`
-                    : `${dayCap} — ${vehCap}`;
+                    ? `${dayCap} - ${vehCap} - ${drvCap} (ورقة ${i + 1} من ${files.length})`
+                    : `${dayCap} - ${vehCap} - ${drvCap}`;
                   await navigator.share({
                     files: [files[i]],
                     title: `تقرير ${pm.vehicleType} (${pm.vehicleCode})`,
@@ -3616,7 +3746,7 @@
 
           const tbody = document.getElementById('supDetailTripsBody');
           if (drvTrips.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="p-4 text-center text-slate-400">لا توجد حركات مسجلة لهذا السائق</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-slate-400">لا توجد حركات مسجلة لهذا السائق</td></tr>';
           } else {
             tbody.innerHTML = drvTrips.map((t, idx) => `
               <tr class="hover:bg-slate-50">
@@ -3626,8 +3756,53 @@
                 <td class="p-2.5 font-bold whitespace-nowrap">${escapeHtml(t.from)} ← ${escapeHtml(t.to)}</td>
                 <td class="p-2.5 text-sky-700 font-bold whitespace-nowrap">${escapeHtml(t.orderBy || '—')}</td>
                 <td class="p-2.5 font-mono whitespace-nowrap">${formatShortTime(t.startTime)} - ${formatShortTime(t.endTime)}</td>
+                <td class="p-2 text-center whitespace-nowrap">
+                  <div class="inline-flex items-center gap-1">
+                    <button type="button" data-sup-edit-trip="${escapeHtml(t.id)}" class="px-2 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 text-[11px] font-black">تعديل</button>
+                    <button type="button" data-sup-del-trip="${escapeHtml(t.id)}" class="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-black">حذف</button>
+                  </div>
+                </td>
               </tr>
             `).join('');
+            tbody.querySelectorAll('[data-sup-edit-trip]').forEach(btn => {
+              btn.addEventListener('click', () => {
+                const tid = btn.getAttribute('data-sup-edit-trip');
+                const tr = state.trips.find(x => x.id === tid);
+                if (!tr) return;
+                document.getElementById('editTripIdInput').value = tr.id;
+                document.getElementById('editTripFromInput').value = tr.from || '';
+                document.getElementById('editTripToInput').value = tr.to || '';
+                document.getElementById('editTripVehTypeInput').value = tr.vehicleType || '';
+                document.getElementById('editTripVehCodeInput').value = tr.vehicleCode || '';
+                document.getElementById('editTripOrderInput').value = tr.orderBy || '';
+                document.getElementById('editTripDateInput').value = tr.date || getTodayStr();
+                openModal('supEditTripModal');
+              });
+            });
+            tbody.querySelectorAll('[data-sup-del-trip]').forEach(btn => {
+              btn.addEventListener('click', async () => {
+                const tid = btn.getAttribute('data-sup-del-trip');
+                if (btn.getAttribute('data-armed') !== '1') {
+                  btn.setAttribute('data-armed', '1');
+                  btn.textContent = 'تأكيد؟';
+                  btn.className = 'px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-black';
+                  setTimeout(() => { if (btn) { btn.removeAttribute('data-armed'); btn.textContent = 'حذف'; btn.className = 'px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-[11px] font-black'; } }, 4000);
+                  return;
+                }
+                if (sbClient && !isOffline()) {
+                  try {
+                    const passHash = await sha256Hex(state.supervisorPassword || 'NSEEB1');
+                    await sbClient.rpc('sup_delete_trip', { p_pass_hash: passHash, p_id: tid });
+                  } catch (e) {}
+                }
+                state.trips = state.trips.filter(x => x.id !== tid);
+                saveState();
+                renderSupervisorDashboard();
+                renderAll();
+                playSuccessTone();
+                showToast('تم حذف الحركة من لوحة المشرف وجهاز السائق ✓', 'success');
+              });
+            });
           }
         } else {
           detailCard.classList.add('hidden');
@@ -4028,7 +4203,7 @@
             const safeName = label.replace(/[^\w؀-ۿ-]+/g, '_');
             return {
               file: new File([it.blob], `تقرير_${safeName}_${dRef}.png`, { type: 'image/png' }),
-              caption: `${formatArabicDateWithWeekday(dRef)} — ${pm.customLabel || (pm.vehicleType ? 'الآلية: ' + pm.vehicleType + ' (' + (pm.vehicleCode || '—') + ')' : 'ورقة ' + (it.idx + 1))}`
+              caption: `${formatArabicDateWithWeekday(dRef)} - ${pm.customLabel || (pm.vehicleType ? 'تقرير النقل الداخلي (' + pm.vehicleType + ' ' + (pm.vehicleCode || '—') + ') - ' + (a4PreviewContext.driverName || state.driverName || 'السائق') : 'ورقة ' + (it.idx + 1))}`
             };
           });
           if (navigator.canShare && navigator.canShare({ files: [files[0].file] })) {
@@ -4341,33 +4516,41 @@
           const payload = JSON.parse(r.details || '{}');
           if (payload && payload.type === 'water_log' && payload.date && payload.driverName) {
             if (!state.waterLogs) state.waterLogs = {};
-            const key = `${payload.date}__${payload.driverName}`;
+            const drvClean = String(payload.driverName).trim();
+            const key = `${payload.date}__${drvClean}`;
             const existing = state.waterLogs[key];
-            const cloudTs = new Date(payload.updatedAt || r.created_at || 0).getTime();
-            const localTs = existing ? new Date(existing.updatedAt || 0).getTime() : 0;
-            if (!existing || cloudTs >= localTs) {
+            if (!existing) {
               state.waterLogs[key] = {
                 id: r.id,
                 date: payload.date,
-                driverName: payload.driverName,
+                driverName: drvClean,
                 drinking: payload.drinking || {},
                 washing: payload.washing || {},
-                updatedAt: payload.updatedAt || r.created_at || new Date().toISOString()
+                updatedAt: payload.updatedAt || r.created_at || getTrueNowIso(),
+                pendingSync: false
               };
+            } else {
+              const mergedDrink = Object.assign({}, payload.drinking || {}, existing.drinking || {});
+              const mergedWash = Object.assign({}, payload.washing || {}, existing.washing || {});
+              existing.drinking = mergedDrink;
+              existing.washing = mergedWash;
+              if (!existing.id) existing.id = r.id;
             }
           }
         } catch (e) {}
       }
 
       let waterSyncTimer = null;
-      function syncWaterLogToSupabase(rec) {
-        if (!sbClient || isOffline() || !rec) return;
-        clearTimeout(waterSyncTimer);
-        waterSyncTimer = setTimeout(async () => {
+      async function syncWaterLogToSupabase(rec, immediate = false) {
+        if (!rec) return;
+        rec.pendingSync = true;
+        saveState();
+        if (!sbClient || isOffline()) return;
+        const doPush = async () => {
           try {
             const uid = await ensureSupabaseSession();
             if (!uid) return;
-            await sbClient.from('inspections').upsert({
+            const { error } = await sbClient.from('inspections').upsert({
               id: rec.id,
               driver_id: uid,
               driver_name: rec.driverName,
@@ -4383,8 +4566,15 @@
               }),
               acknowledged: true
             }, { onConflict: 'id' });
+            if (!error) {
+              rec.pendingSync = false;
+              saveState();
+            }
           } catch (e) {}
-        }, 700);
+        };
+        if (immediate) { await doPush(); return; }
+        clearTimeout(waterSyncTimer);
+        waterSyncTimer = setTimeout(doPush, 500);
       }
 
       function renderWaterSection() {
@@ -4400,12 +4590,18 @@
         const wBadge = document.getElementById('waterWashCountBadge');
         if (dBadge) dBadge.textContent = `${drinkDone} / ${WATER_DRINKING_POINTS.length}`;
         if (wBadge) wBadge.textContent = `${washDone} / ${WATER_WASHING_POINTS.length}`;
+        const dBar = document.getElementById('waterDrinkProgressBar');
+        const wBar = document.getElementById('waterWashProgressBar');
+        if (dBar) dBar.style.width = `${Math.round((drinkDone / WATER_DRINKING_POINTS.length) * 100)}%`;
+        if (wBar) wBar.style.width = `${Math.round((washDone / WATER_WASHING_POINTS.length) * 100)}%`;
+        const wSearch = normalizeArabic((document.getElementById('waterSearchInput')?.value || '').trim());
 
         const renderList = (containerId, points, cat) => {
           const box = document.getElementById(containerId);
           if (!box) return;
           const map = rec[cat] || {};
-          box.innerHTML = points.map((pt, idx) => {
+          const filteredPts = points.map((pt, idx) => ({ pt, idx })).filter(x => !wSearch || normalizeArabic(x.pt).includes(wSearch));
+          box.innerHTML = filteredPts.map(({ pt, idx }) => {
             const filledAt = map[pt];
             const isDone = !!filledAt;
             return `
@@ -4806,6 +5002,216 @@
         });
       }
 
+
+      if (document.getElementById('waterSearchInput')) {
+        document.getElementById('waterSearchInput').addEventListener('input', renderWaterSection);
+      }
+
+      if (document.getElementById('saveSupEditTripBtn')) {
+        document.getElementById('saveSupEditTripBtn').addEventListener('click', async () => {
+          const tid = document.getElementById('editTripIdInput').value;
+          const nFrom = document.getElementById('editTripFromInput').value.trim();
+          const nTo = document.getElementById('editTripToInput').value.trim();
+          const nVType = document.getElementById('editTripVehTypeInput').value.trim();
+          const nVCode = document.getElementById('editTripVehCodeInput').value.trim();
+          const nOrder = document.getElementById('editTripOrderInput').value.trim();
+          const nDate = document.getElementById('editTripDateInput').value;
+          if (!tid || !nFrom || !nTo) { showToast('أدخل نقطة الانطلاق والوصول', 'warning'); return; }
+          if (sbClient && !isOffline()) {
+            try {
+              const passHash = await sha256Hex(state.supervisorPassword || 'NSEEB1');
+              await sbClient.rpc('sup_update_trip', {
+                p_pass_hash: passHash, p_id: tid, p_from: nFrom, p_to: nTo,
+                p_vehicle_code: nVCode, p_vehicle_type: nVType, p_order_by: nOrder, p_date: nDate || null
+              });
+            } catch (e) {}
+          }
+          const tr = state.trips.find(x => x.id === tid);
+          if (tr) {
+            tr.from = nFrom; tr.to = nTo; tr.vehicleType = nVType; tr.vehicleCode = nVCode;
+            tr.orderBy = nOrder; if (nDate) tr.date = nDate;
+          }
+          saveState();
+          closeModal('supEditTripModal');
+          renderSupervisorDashboard();
+          renderAll();
+          playSuccessTone();
+          showToast('تم تعديل الحركة وتحديثها لدى السائق ✓', 'success');
+        });
+      }
+
+      let delDrvStep = 0;
+      let delDrvTimer = null;
+      if (document.getElementById('supDeleteDriverRecordBtn')) {
+        document.getElementById('supDeleteDriverRecordBtn').addEventListener('click', async (e) => {
+          if (!selectedSupDriver) return;
+          const btn = e.currentTarget;
+          clearTimeout(delDrvTimer);
+          delDrvStep++;
+          if (delDrvStep === 1) {
+            btn.textContent = 'اضغط مجدداً لتأكيد حذف سجل السائق';
+            playErrorTone();
+            delDrvTimer = setTimeout(() => {
+              delDrvStep = 0;
+              btn.innerHTML = '<i data-lucide="trash-2" class="w-4 h-4"></i><span>حذف سجل السائق</span>';
+              refreshIconsFast();
+            }, 6000);
+            return;
+          }
+          delDrvStep = 0;
+          const targetDrv = selectedSupDriver;
+          if (sbClient && !isOffline()) {
+            try {
+              const passHash = await sha256Hex(state.supervisorPassword || 'NSEEB1');
+              await sbClient.rpc('sup_delete_driver_records', { p_pass_hash: passHash, p_driver_name: targetDrv });
+            } catch (err) {}
+          }
+          state.trips = state.trips.filter(t => normalizeArabic(t.driverName || '') !== normalizeArabic(targetDrv));
+          Object.keys(state.waterLogs || {}).forEach(k => {
+            if (normalizeArabic(state.waterLogs[k]?.driverName || '') === normalizeArabic(targetDrv)) delete state.waterLogs[k];
+          });
+          selectedSupDriver = null;
+          saveState();
+          renderSupervisorDashboard();
+          renderAll();
+          btn.innerHTML = '<i data-lucide="trash-2" class="w-4 h-4"></i><span>حذف سجل السائق</span>';
+          refreshIconsFast();
+          playSuccessTone();
+          showToast(`تم حذف سجل (${targetDrv}) وإرسال إشعار له ✓`, 'success');
+        });
+      }
+
+      let mapDisplayMode = 'gmaps';
+      let radarPan = { x: 0, y: 0, scale: 1 };
+      let radarDrag = null;
+
+      function drawTrailRadarCanvas() {
+        const canvas = document.getElementById('supTrailRadarCanvas');
+        if (!canvas || mapDisplayMode !== 'radar') return;
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(280, Math.round(rect.width || 360));
+        const h = Math.max(320, Math.round(rect.height || 380));
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0b192c';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.lineWidth = 1;
+        for (let gx = (radarPan.x % 40); gx < w; gx += 40) {
+          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+        }
+        for (let gy = (radarPan.y % 40); gy < h; gy += 40) {
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+        }
+
+        const cLat = currentMapCenter.lat || NASSIB_COORDS[0];
+        const cLng = currentMapCenter.lng || NASSIB_COORDS[1];
+        const pxPerDeg = 90000 * radarPan.scale;
+        const toXY = (lat, lng) => ({
+          x: w / 2 + (lng - cLng) * pxPerDeg * Math.cos(cLat * Math.PI / 180) + radarPan.x,
+          y: h / 2 - (lat - cLat) * pxPerDeg + radarPan.y
+        });
+
+        const nPt = toXY(NASSIB_COORDS[0], NASSIB_COORDS[1]);
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.arc(nPt.x, nPt.y, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.font = 'bold 12px Cairo, sans-serif';
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText('🏛️ منفذ نصيب', nPt.x - 36, nPt.y - 12);
+
+        const locs = Object.values(state.driverLastLocations || {}).filter(l => typeof l.lat === 'number' && typeof l.lng === 'number');
+        locs.forEach(l => {
+          const trail = Array.isArray(l.trail) && l.trail.length > 0 ? l.trail : [{ lat: l.lat, lng: l.lng, t: l.updatedAt }];
+          if (trail.length > 1) {
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            trail.forEach((pt, idx) => {
+              const p = toXY(pt.lat, pt.lng);
+              if (idx === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            });
+            ctx.stroke();
+            trail.forEach(pt => {
+              const p = toXY(pt.lat, pt.lng);
+              ctx.fillStyle = '#6ee7b7';
+              ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill();
+            });
+          }
+          const cur = toXY(l.lat, l.lng);
+          ctx.fillStyle = '#0ea5e9';
+          ctx.beginPath(); ctx.arc(cur.x, cur.y, 8, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.font = 'bold 12px Cairo, sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(`📍 ${l.driverName} (${l.vehicleCode || '—'})`, cur.x - 45, cur.y - 13);
+        });
+
+        const trailLink = document.getElementById('supMapTrailGmapsLink');
+        if (trailLink && locs.length > 0) {
+          const active = locs.find(l => Math.abs(l.lat - cLat) < 0.0005 && Math.abs(l.lng - cLng) < 0.0005) || locs[0];
+          const tr = Array.isArray(active.trail) && active.trail.length >= 2 ? active.trail : null;
+          if (tr) {
+            const ptsStr = tr.slice(-8).map(p => `${p.lat},${p.lng}`).join('/');
+            trailLink.href = `https://www.google.com/maps/dir/${ptsStr}`;
+          } else {
+            trailLink.href = `https://www.google.com/maps/search/?api=1&query=${Number(active.lat).toFixed(6)},${Number(active.lng).toFixed(6)}`;
+          }
+        }
+      }
+
+      const radarCanvas = document.getElementById('supTrailRadarCanvas');
+      if (radarCanvas) {
+        radarCanvas.addEventListener('pointerdown', (e) => {
+          radarDrag = { x: e.clientX - radarPan.x, y: e.clientY - radarPan.y };
+          radarCanvas.setPointerCapture(e.pointerId);
+        });
+        radarCanvas.addEventListener('pointermove', (e) => {
+          if (!radarDrag) return;
+          radarPan.x = e.clientX - radarDrag.x;
+          radarPan.y = e.clientY - radarDrag.y;
+          drawTrailRadarCanvas();
+        });
+        radarCanvas.addEventListener('pointerup', () => { radarDrag = null; });
+        radarCanvas.addEventListener('pointercancel', () => { radarDrag = null; });
+      }
+
+      function setMapDisplayMode(mode) {
+        mapDisplayMode = mode;
+        const iframe = document.getElementById('supGoogleMapIframe');
+        const canvas = document.getElementById('supTrailRadarCanvas');
+        const btnG = document.getElementById('mapModeGmapsBtn');
+        const btnR = document.getElementById('mapModeRadarBtn');
+        if (!iframe || !canvas) return;
+        if (mode === 'radar') {
+          iframe.classList.add('hidden');
+          canvas.classList.remove('hidden');
+          if (btnG) btnG.className = 'px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-black';
+          if (btnR) btnR.className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-black';
+          radarPan = { x: 0, y: 0, scale: 1 };
+          drawTrailRadarCanvas();
+        } else {
+          canvas.classList.add('hidden');
+          iframe.classList.remove('hidden');
+          if (btnR) btnR.className = 'px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-black';
+          if (btnG) btnG.className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-black';
+        }
+      }
+      if (document.getElementById('mapModeGmapsBtn')) document.getElementById('mapModeGmapsBtn').addEventListener('click', () => setMapDisplayMode('gmaps'));
+      if (document.getElementById('mapModeRadarBtn')) document.getElementById('mapModeRadarBtn').addEventListener('click', () => setMapDisplayMode('radar'));
+
+      setInterval(() => {
+        if (isOffline()) return;
+        const hasPendingTrips = state.trips.some(t => t.pendingSync);
+        const hasPendingWater = Object.values(state.waterLogs || {}).some(w => w && w.pendingSync);
+        if (hasPendingTrips || hasPendingWater) {
+          syncPendingRecords(true, true);
+        }
+      }, 30000);
+
       // Quick Vehicle Code / Type Edit directly from Home Banner
       function openQuickVehicleEdit(focusField) {
         const codeIn = document.getElementById('quickVehCodeInput');
@@ -4957,9 +5363,11 @@
 
       // Map Controls: Zoom +/-, Center Nassib, Full-Screen Expand, Live Driver Filter
       document.getElementById('supMapZoomInBtn').addEventListener('click', () => {
+        if (mapDisplayMode === 'radar') { radarPan.scale = Math.min(6, radarPan.scale * 1.4); drawTrailRadarCanvas(); return; }
         updateGoogleMapEmbed(currentMapCenter.lat, currentMapCenter.lng, Math.min(20, (currentMapCenter.zoom || 16) + 2), currentMapCenter.label);
       });
       document.getElementById('supMapZoomOutBtn').addEventListener('click', () => {
+        if (mapDisplayMode === 'radar') { radarPan.scale = Math.max(0.25, radarPan.scale / 1.4); drawTrailRadarCanvas(); return; }
         updateGoogleMapEmbed(currentMapCenter.lat, currentMapCenter.lng, Math.max(10, (currentMapCenter.zoom || 16) - 2), currentMapCenter.label);
       });
       document.getElementById('supMapCenterBtn').addEventListener('click', () => {
@@ -5436,6 +5844,7 @@
                   state.lastWipeId = a.id;
                   saveState();
                   renderAll();
+      window.addEventListener('load', () => { if (window.lucide) lucide.createIcons(); });
                   showToast('تم تصفير البيانات من قِبل المشرف', 'info');
                 }
                 return;
