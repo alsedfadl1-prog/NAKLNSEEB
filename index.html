@@ -2068,11 +2068,48 @@
         return `${dd}/${mm}/${yyyy} يوم ${days[d.getUTCDay()]}`;
       }
 
-      function getTodayStr() {
-        return getSyriaDateParts(new Date()).dateStr;
+      let serverClockOffsetMs = 0;
+      try {
+        const savedOff = Number(localStorage.getItem('nassib_clock_offset_ms'));
+        if (Number.isFinite(savedOff) && Math.abs(savedOff) < 365 * 86400000) serverClockOffsetMs = savedOff;
+      } catch (e) {}
+
+      function getTrueNowMs() {
+        return Date.now() + serverClockOffsetMs;
+      }
+      function getTrueNowDate() {
+        return new Date(getTrueNowMs());
+      }
+      function getTrueNowIso() {
+        return new Date(getTrueNowMs()).toISOString();
       }
 
-      function formatSyriaTime12(dateObj = new Date(), withSeconds = false) {
+      async function calibrateSyriaServerClock() {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        try {
+          const t0 = Date.now();
+          const res = await fetch(`${SUPABASE_URL}/rest/v1/`, {
+            method: 'HEAD',
+            headers: { apikey: SUPABASE_ANON_KEY },
+            cache: 'no-store'
+          });
+          const dateHdr = res.headers.get('date');
+          if (dateHdr) {
+            const serverMs = new Date(dateHdr).getTime();
+            const rtt = Math.min(2000, Math.max(0, Date.now() - t0));
+            if (Number.isFinite(serverMs) && serverMs > 1700000000000) {
+              serverClockOffsetMs = (serverMs + Math.round(rtt / 2)) - Date.now();
+              try { localStorage.setItem('nassib_clock_offset_ms', String(serverClockOffsetMs)); } catch (e) {}
+            }
+          }
+        } catch (e) {}
+      }
+
+      function getTodayStr() {
+        return getSyriaDateParts(getTrueNowDate()).dateStr;
+      }
+
+      function formatSyriaTime12(dateObj = getTrueNowDate(), withSeconds = false) {
         const sy = getSyriaShiftedDate(dateObj);
         const h24 = sy.getUTCHours();
         const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
@@ -2147,7 +2184,14 @@
           const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('nassib_internal_transport_v10');
           if (!raw) return defaultState();
           const merged = Object.assign(defaultState(), JSON.parse(raw));
+          merged.bgLocationEnabled = true;
           if (!merged.employeeCode || String(merged.employeeCode).startsWith('NSB-')) merged.employeeCode = '1';
+          if (!merged.activeTrip) {
+            try {
+              const bak = localStorage.getItem('nassib_active_trip_backup');
+              if (bak) merged.activeTrip = JSON.parse(bak);
+            } catch (e) {}
+          }
           return merged;
         } catch (e) {
           return defaultState();
@@ -2606,7 +2650,7 @@
           arrFooter.textContent = 'اضغط للتأكيد الآن';
 
           function tick() {
-            const sec = Math.max(0, Math.floor((Date.now() - new Date(state.activeTrip.startTime).getTime()) / 1000));
+            const sec = Math.max(0, Math.floor((getTrueNowMs() - new Date(state.activeTrip.startTime).getTime()) / 1000));
             const txt = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
             document.getElementById('ongoingTimer').textContent = txt;
             arrBadge.textContent = txt;
@@ -2820,19 +2864,19 @@
           orderBy: orderText || shift.commanderName || '—',
           startOdo: optStartOdo !== undefined && optStartOdo !== null && optStartOdo !== '' ? Number(optStartOdo) : null,
           endOdo: optEndOdo !== undefined && optEndOdo !== null && optEndOdo !== '' ? Number(optEndOdo) : null,
-          startTime: new Date().toISOString(),
+          startTime: getTrueNowIso(),
           endTime: null,
           archived: false,
           pendingSync: true
         };
         state.activeTrip = tripObj;
+        try { localStorage.setItem('nassib_active_trip_backup', JSON.stringify(tripObj)); } catch (e) {}
         saveState();
         captureSilentBackgroundLocation(state.driverName);
         requestTripWakeLock();
         playSuccessTone();
         renderAll();
         showToast(`تم تأكيد الانطلاق: ${fromPoint} ← ${toPoint}`, 'success');
-        if (!isOffline()) { pushTripToSupabase(tripObj).then(ok => { if (ok) { saveState(); renderSyncUI(); } }); }
       }
 
       function confirmArrival() {
@@ -2841,11 +2885,12 @@
           return;
         }
         const finished = Object.assign({}, state.activeTrip, {
-          endTime: new Date().toISOString(),
+          endTime: getTrueNowIso(),
           pendingSync: true
         });
         state.trips.unshift(finished);
         state.activeTrip = null;
+        try { localStorage.removeItem('nassib_active_trip_backup'); } catch (e) {}
         saveState();
         captureSilentBackgroundLocation(state.driverName);
         playSuccessTone();
@@ -4383,7 +4428,7 @@
               if (cur[c][p]) {
                 delete cur[c][p];
               } else {
-                cur[c][p] = new Date().toISOString();
+                cur[c][p] = getTrueNowIso();
                 playSuccessTone();
               }
               cur.updatedAt = new Date().toISOString();
@@ -5323,14 +5368,33 @@
       setInterval(tickClock, 1000);
 
       startContinuousBackgroundWatch();
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && state.activeTrip) {
+      calibrateSyriaServerClock();
+      window.addEventListener('online', calibrateSyriaServerClock);
+      function handleAppResume() {
+        calibrateSyriaServerClock();
+        if (state.activeTrip) {
+          try { localStorage.setItem('nassib_active_trip_backup', JSON.stringify(state.activeTrip)); } catch (e) {}
           renderHomeSection();
           requestTripWakeLock();
         }
         if (state.bgLocationEnabled && state.driverName) {
           captureSilentBackgroundLocation(state.driverName);
         }
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) handleAppResume();
+        else if (state.activeTrip) {
+          try { localStorage.setItem('nassib_active_trip_backup', JSON.stringify(state.activeTrip)); } catch (e) {}
+          saveState();
+        }
+      });
+      window.addEventListener('pageshow', handleAppResume);
+      window.addEventListener('focus', () => { if (state.activeTrip) renderHomeSection(); });
+      window.addEventListener('pagehide', () => {
+        if (state.activeTrip) {
+          try { localStorage.setItem('nassib_active_trip_backup', JSON.stringify(state.activeTrip)); } catch (e) {}
+        }
+        saveState();
       });
 
       if (bgLocInterval) clearInterval(bgLocInterval);
