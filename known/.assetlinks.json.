@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.alsedfadl1_prog.twa",
+        "sha256_cert_fingerprints": ["CA:1B:0F:80:9D:19:49:FE:62:65:DC:C8:BC:33:81:CC:D0:39:53:75:04:CE:5C:79:91:BE:B9:5D:B8:2C:3A:67"]
+      }
+    }]
