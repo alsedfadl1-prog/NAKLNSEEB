@@ -1,5 +1,5 @@
 // Nassib Internal Transport Offline Cache & Background Sync Service Worker (v10)
-const CACHE_NAME = 'nassib-transport-cache-v10';
+const CACHE_NAME = 'nassib-transport-cache-v11';
 const CORE_URLS = [
   './',
   './index.html',

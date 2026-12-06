@@ -4346,7 +4346,7 @@
             </div>
           `;
         }
-        return { html, totalPages, pagesMeta };
+        return { html, totalPages, pagesMeta, pageChunks, meta };
       }
 
       function buildDriverA4Html(driverNameFilter, customTripsList) {
@@ -4395,6 +4395,235 @@
         });
       }
 
+      let _cachedEagleImgPromise = null;
+      function loadEagleImageForCanvas() {
+        if (!_cachedEagleImgPromise) {
+          _cachedEagleImgPromise = new Promise((resolve) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = VISUAL_IDENTITY_SRC;
+          });
+        }
+        return _cachedEagleImgPromise;
+      }
+
+      async function renderDriverA4ChunkToBlob(chunkObj, pageIdx, totalPages, meta) {
+        if (document.fonts && document.fonts.ready) {
+          try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 400))]); } catch (e) {}
+        }
+        const eagleImg = await loadEagleImageForCanvas();
+        const W = 1190, H = 1684;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        const FONT_FAM = "'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif";
+
+        // Crisp white paper background
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+
+        // Outer navy border + subtle inner border
+        ctx.strokeStyle = '#0f294d';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(14, 14, W - 28, H - 28);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(22, 22, W - 44, H - 44);
+
+        // Centered faint eagle watermark
+        if (eagleImg && eagleImg.naturalWidth > 0) {
+          ctx.save();
+          ctx.globalAlpha = 0.11;
+          const wmW = 540;
+          const wmH = wmW * (eagleImg.naturalHeight / eagleImg.naturalWidth);
+          ctx.drawImage(eagleImg, (W - wmW) / 2, (H - wmH) / 2 + 40, wmW, wmH);
+          ctx.restore();
+        }
+
+        const padX = 42;
+        const innerW = W - padX * 2;
+        ctx.direction = 'rtl';
+        ctx.textBaseline = 'middle';
+
+        // Header: Right title | Center Eagle | Left subtitle + Date/Page
+        const headerTop = 44;
+        const headerH = 122;
+        const headerMidY = headerTop + headerH / 2;
+
+        if (eagleImg && eagleImg.naturalWidth > 0) {
+          const eH = 110;
+          const eW = eH * (eagleImg.naturalWidth / eagleImg.naturalHeight);
+          ctx.drawImage(eagleImg, (W - eW) / 2, headerTop + (headerH - eH) / 2, eW, eH);
+        }
+
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'right';
+        ctx.font = `900 24px ${FONT_FAM}`;
+        ctx.fillText('الهيئة العامة للمنافذ والجمارك', W - padX, headerMidY, 410);
+
+        ctx.textAlign = 'left';
+        ctx.font = `900 19px ${FONT_FAM}`;
+        ctx.fillText('منفذ نصيب — قسم الآليات — النقل الداخلي', padX, headerMidY - 18, 430);
+        ctx.font = `700 18px ${FONT_FAM}`;
+        ctx.fillText(`التاريخ: ${chunkObj.date || meta.date || ''}   |   ورقة: ${pageIdx + 1} من ${totalPages}`, padX, headerMidY + 18, 430);
+
+        // Header bottom rule
+        const ruleY = headerTop + headerH + 8;
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(padX, ruleY);
+        ctx.lineTo(W - padX, ruleY);
+        ctx.stroke();
+
+        // Metadata info box
+        const boxY = ruleY + 14;
+        const boxH = 88;
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(padX, boxY, innerW, boxH, 10);
+        else ctx.rect(padX, boxY, innerW, boxH);
+        ctx.fill();
+        ctx.stroke();
+
+        const empSuffix = meta.employeeCode ? ` [${meta.employeeCode}]` : '';
+        const inspText = !meta.inspected
+          ? 'لم يُسجّل'
+          : (meta.inspectionStatus === 'تحتاج صيانة'
+            ? `تحتاج صيانة${meta.inspectionNote ? ' — ' + meta.inspectionNote : ''}`
+            : 'سليمة');
+        const inspColor = !meta.inspected ? '#000000' : (meta.inspectionStatus === 'تحتاج صيانة' ? '#dc2626' : '#15803d');
+
+        ctx.textAlign = 'right';
+        ctx.font = `800 19px ${FONT_FAM}`;
+        ctx.fillStyle = '#000000';
+        ctx.fillText(`السائق: ${meta.driverName || '—'}${empSuffix}`, W - padX - 16, boxY + 26, innerW / 2 - 24);
+        ctx.fillText(`أمر الحركة: ${meta.commanderName || '—'}`, W - padX - 16, boxY + 62, innerW / 2 - 24);
+
+        ctx.fillStyle = '#000000';
+        ctx.fillText(`الآلية: ${chunkObj.vehicleType || 'آلية'} (${chunkObj.vehicleCode || '—'})`, padX + innerW / 2 - 12, boxY + 26, innerW / 2 - 24);
+        ctx.fillStyle = inspColor;
+        ctx.fillText(`تفقد الآلية: ${inspText}`, padX + innerW / 2 - 12, boxY + 62, innerW / 2 - 24);
+
+        // 7-Column RTL Table
+        const tableTop = boxY + boxH + 14;
+        const footerH = 74;
+        const tableBottom = H - padX - footerH;
+        const chunkRows = chunkObj.chunk || [];
+        const rowsNeeded = Math.max(A4_ROWS_PER_PAGE, chunkRows.length);
+        const headerRowH = 46;
+        const rowH = Math.floor((tableBottom - tableTop - headerRowH) / rowsNeeded);
+        const actualTableH = headerRowH + rowH * rowsNeeded;
+
+        // Columns right-to-left summing to innerW (1106px)
+        const cols = [
+          { title: '#', w: 54 },
+          { title: 'الآلية والكود', w: 226 },
+          { title: 'نقطة الانطلاق', w: 196 },
+          { title: 'نقطة الوصول', w: 196 },
+          { title: 'الانطلاق', w: 124 },
+          { title: 'الوصول', w: 124 },
+          { title: 'أمر الحركة', w: innerW - (54 + 226 + 196 + 196 + 124 + 124) }
+        ];
+        // Compute x-positions from right to left
+        let curX = W - padX;
+        cols.forEach(c => {
+          c.xRight = curX;
+          c.xLeft = curX - c.w;
+          c.xMid = c.xLeft + c.w / 2;
+          curX -= c.w;
+        });
+
+        // Header row fill & text
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(padX, tableTop, innerW, headerRowH);
+        ctx.fillStyle = '#000000';
+        ctx.font = `900 18px ${FONT_FAM}`;
+        ctx.textAlign = 'center';
+        cols.forEach(c => {
+          ctx.fillText(c.title, c.xMid, tableTop + headerRowH / 2 + 1, c.w - 10);
+        });
+
+        // Data rows
+        const rowOffset = chunkObj.offset || 0;
+        for (let r = 0; r < rowsNeeded; r++) {
+          const y = tableTop + headerRowH + r * rowH;
+          if (r % 2 === 1) {
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+            ctx.fillRect(padX, y, innerW, rowH);
+          }
+          const idxNum = rowOffset + r + 1;
+          const t = chunkRows[r];
+          const midY = y + rowH / 2 + 1;
+          ctx.fillStyle = '#000000';
+          ctx.textAlign = 'center';
+          ctx.font = `800 17px ${FONT_FAM}`;
+          ctx.fillText(String(idxNum), cols[0].xMid, midY, cols[0].w - 8);
+
+          if (t) {
+            const vTypeRow = (t.vehicleType || meta.vehicleType || 'آلية').trim();
+            const vCodeRow = (t.vehicleCode || meta.vehicleCode || '—').toString().trim();
+            const vehText = t.type === 'external' ? `خارجية (${vTypeRow} - ${vCodeRow})` : `${vTypeRow} (${vCodeRow})`;
+            ctx.font = `700 17px ${FONT_FAM}`;
+            ctx.fillStyle = '#0369a1';
+            ctx.fillText(vehText, cols[1].xMid, midY, cols[1].w - 12);
+            ctx.fillStyle = '#000000';
+            ctx.fillText(String(t.from || '—'), cols[2].xMid, midY, cols[2].w - 12);
+            ctx.fillText(String(t.to || '—'), cols[3].xMid, midY, cols[3].w - 12);
+            ctx.font = `700 16px ${FONT_FAM}`;
+            ctx.fillText(String(formatShortTime(t.startTime) || '—'), cols[4].xMid, midY, cols[4].w - 10);
+            ctx.fillText(t.endTime ? String(formatShortTime(t.endTime)) : '—', cols[5].xMid, midY, cols[5].w - 10);
+            ctx.font = `700 17px ${FONT_FAM}`;
+            ctx.fillText(String(t.orderBy || '—'), cols[6].xMid, midY, cols[6].w - 12);
+          }
+        }
+
+        // Crisp table grid lines
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(padX, tableTop, innerW, actualTableH);
+        // Horizontal lines
+        ctx.beginPath();
+        ctx.moveTo(padX, tableTop + headerRowH);
+        ctx.lineTo(W - padX, tableTop + headerRowH);
+        for (let r = 1; r < rowsNeeded; r++) {
+          const ly = tableTop + headerRowH + r * rowH;
+          ctx.moveTo(padX, ly);
+          ctx.lineTo(W - padX, ly);
+        }
+        // Vertical column dividers
+        for (let ci = 0; ci < cols.length - 1; ci++) {
+          const lx = cols[ci].xLeft;
+          ctx.moveTo(lx, tableTop);
+          ctx.lineTo(lx, tableTop + actualTableH);
+        }
+        ctx.stroke();
+
+        // Bottom signature bar
+        const sigRuleY = tableTop + actualTableH + 18;
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(padX, sigRuleY);
+        ctx.lineTo(W - padX, sigRuleY);
+        ctx.stroke();
+
+        const sigY = sigRuleY + 30;
+        ctx.fillStyle = '#000000';
+        ctx.font = `900 19px ${FONT_FAM}`;
+        ctx.textAlign = 'right';
+        ctx.fillText('توقيع السائق: _______________________', W - padX, sigY);
+        ctx.textAlign = 'left';
+        ctx.fillText(`رئيس قسم الآليات: ${DEPT_HEAD_NAME} _______________________`, padX, sigY);
+
+        return new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.90));
+      }
+
       async function captureA4SheetFast(sheetEl) {
         const box = document.getElementById('offscreenA4Box');
         await new Promise(r => requestAnimationFrame(r));
@@ -4412,34 +4641,28 @@
             return true;
           },
           onclone: (clonedDoc) => {
-            if (clonedDoc && clonedDoc.body) clonedDoc.body.classList.remove('dark-mode');
+            if (clonedDoc && clonedDoc.body) {
+              clonedDoc.body.classList.remove('dark-mode');
+              const fixStyle = clonedDoc.createElement('style');
+              fixStyle.textContent = '.a4-sheet, .a4-sheet * { letter-spacing: 0 !important; word-spacing: normal !important; font-family: Tahoma, Arial, sans-serif !important; }';
+              clonedDoc.head.appendChild(fixStyle);
+            }
           }
         });
-        return new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+        return new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.88));
       }
 
       async function renderA4SheetsToBlobs(driverNameFilter, customTripsList) {
-        const box = document.getElementById('offscreenA4Box');
-        const { html, totalPages, pagesMeta } = buildDriverA4Html(driverNameFilter, customTripsList);
-        box.innerHTML = html;
-        const sheetEls = Array.from(box.querySelectorAll('.a4-sheet'));
+        const { totalPages, pagesMeta, pageChunks, meta } = buildDriverA4Html(driverNameFilter, customTripsList);
         const blobs = [];
-        try {
-          for (let i = 0; i < sheetEls.length; i++) {
-            const blob = await captureA4SheetFast(sheetEls[i]);
-            if (blob) blobs.push(blob);
-          }
-        } finally {
-          box.innerHTML = '';
+        for (let i = 0; i < (pageChunks || []).length; i++) {
+          const blob = await renderDriverA4ChunkToBlob(pageChunks[i], i, totalPages, meta);
+          if (blob) blobs.push(blob);
         }
         return { blobs, totalPages, pagesMeta: pagesMeta || [] };
       }
 
       async function saveA4ReportAsImage(driverNameFilter, customTripsList) {
-        if (typeof html2canvas === 'undefined') {
-          showToast('تعذّر تحميل أداة الصورة', 'warning');
-          return;
-        }
         showToast('جارٍ تجهيز صفحات التقرير بدقة عالية...', 'info');
         try {
           const { blobs } = await renderA4SheetsToBlobs(driverNameFilter, customTripsList);
@@ -4447,8 +4670,8 @@
             const url = URL.createObjectURL(blobs[i]);
             const link = document.createElement('a');
             link.download = blobs.length > 1
-              ? `تقرير_منفذ_نصيب_${getTodayStr()}_صفحة_${i + 1}.png`
-              : `تقرير_منفذ_نصيب_${getTodayStr()}.png`;
+              ? `تقرير_منفذ_نصيب_${getTodayStr()}_ورقة_${i + 1}.jpg`
+              : `تقرير_منفذ_نصيب_${getTodayStr()}.jpg`;
             link.href = url;
             document.body.appendChild(link);
             link.click();
@@ -4479,8 +4702,8 @@
         const trips = sourceTrips.slice().reverse();
         const dateRef = (trips[0] && trips[0].date) || document.getElementById('driverReportDate')?.value || getTodayStr();
 
-        if (typeof html2canvas !== 'undefined') {
-          showToast('جارٍ تجهيز تقرير كل آلية كصورة مستقلة للمشاركة...', 'info');
+        {
+          showToast('جارٍ تجهيز جميع أوراق اليوم كصور مستقلة للمشاركة...', 'info');
           try {
             const { blobs, pagesMeta } = await renderA4SheetsToBlobs(state.driverName, sourceTrips);
             if (blobs.length > 0) {
@@ -5740,12 +5963,25 @@
         const box = document.getElementById('offscreenA4Box');
         if (!body || !box) return [];
         const sheets = Array.from(body.querySelectorAll('.a4-sheet'));
-        const indices = Array.from(a4PreviewContext.selectedPages).filter(i => i >= 0 && i < sheets.length).sort((a, b) => a - b);
+        const totalCount = (a4PreviewContext.pageChunks && a4PreviewContext.pageChunks.length) || sheets.length;
+        const indices = Array.from(a4PreviewContext.selectedPages).filter(i => i >= 0 && i < totalCount).sort((a, b) => a - b);
         if (indices.length === 0) {
           showToast('يرجى تحديد صورة واحدة على الأقل للمشاركة أو الحفظ', 'warning');
           return [];
         }
         const results = [];
+        if (Array.isArray(a4PreviewContext.pageChunks) && a4PreviewContext.pageChunks.length > 0 && a4PreviewContext.sheetMeta) {
+          for (const idx of indices) {
+            const blob = await renderDriverA4ChunkToBlob(
+              a4PreviewContext.pageChunks[idx],
+              idx,
+              a4PreviewContext.pageChunks.length,
+              a4PreviewContext.sheetMeta
+            );
+            if (blob) results.push({ idx, blob, meta: a4PreviewContext.pagesMeta[idx] || {} });
+          }
+          return results;
+        }
         try {
           for (const idx of indices) {
             const clone = sheets[idx].cloneNode(true);
@@ -5788,10 +6024,10 @@
       }
 
       function openA4PreviewModal(mode, driverName, customTrips) {
-        const { html, totalPages, pagesMeta } = buildDriverA4Html(driverName, customTrips);
+        const { html, totalPages, pagesMeta, pageChunks, meta } = buildDriverA4Html(driverName, customTrips);
         const sel = new Set();
         for (let i = 0; i < totalPages; i++) sel.add(i);
-        a4PreviewContext = { mode, driverName, trips: customTrips || null, pagesMeta: pagesMeta || [], selectedPages: sel, customHtml: null };
+        a4PreviewContext = { mode, driverName, trips: customTrips || null, pagesMeta: pagesMeta || [], pageChunks: pageChunks || [], sheetMeta: meta || null, selectedPages: sel, customHtml: null };
         document.getElementById('supA4ModalTitle').textContent = mode === 'driver'
           ? `معاينة وتحديد صور التقرير A4 — ${driverName || 'السائق'}`
           : `تقرير A4 للسائق: ${driverName}`;
@@ -5805,7 +6041,8 @@
 
       document.getElementById('supPreviewDriverA4Btn').addEventListener('click', () => {
         if (!selectedSupDriver) return;
-        openA4PreviewModal('supervisor', selectedSupDriver, getSupervisorFilteredTrips().filter(t => t.driverName === selectedSupDriver));
+        const nSel = normalizeArabic(selectedSupDriver);
+        openA4PreviewModal('supervisor', selectedSupDriver, getSupervisorFilteredTrips().filter(t => normalizeArabic(t.driverName || '') === nSel));
       });
       window.addEventListener('resize', fitA4PreviewToScreen);
 
@@ -5821,7 +6058,7 @@
             const label = pm.customLabel || (pm.vehicleType ? `${pm.vehicleType}_${pm.vehicleCode || ''}` : `صفحة_${it.idx + 1}`);
             const safeName = label.replace(/[^\w؀-ۿ-]+/g, '_');
             return {
-              file: new File([it.blob], `تقرير_${safeName}_${dRef}.jpg`, { type: 'image/jpeg' }),
+              file: new File([it.blob], `تقرير_${safeName}_${dRef}_ورقة_${it.idx + 1}.jpg`, { type: 'image/jpeg' }),
               caption: `${formatArabicDateWithWeekday(dRef)} - ${pm.customLabel || (pm.vehicleType ? 'تقرير النقل الداخلي (' + pm.vehicleType + ' ' + (pm.vehicleCode || '—') + ') - ' + (a4PreviewContext.driverName || state.driverName || 'السائق') : 'ورقة ' + (it.idx + 1))}`
             };
           });
@@ -5867,7 +6104,7 @@
           const label = (pm.customLabel || (pm.vehicleType ? `${pm.vehicleType}_${pm.vehicleCode || ''}` : `صفحة_${it.idx + 1}`)).replace(/[^\w؀-ۿ-]+/g, '_');
           const url = URL.createObjectURL(it.blob);
           const a = document.createElement('a');
-          a.href = url; a.download = `تقرير_${label}_${dRef}.png`;
+          a.href = url; a.download = `تقرير_${label}_${dRef}_ورقة_${it.idx + 1}.jpg`;
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
           await new Promise(r => setTimeout(r, 300));
