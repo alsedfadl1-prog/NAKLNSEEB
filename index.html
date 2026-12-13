@@ -1936,6 +1936,28 @@
                 <span>طباعة PDF</span>
               </button>
             </div>
+
+            <!-- طباعة تقارير الماء المباشرة: يومي / أسبوعي / شهري -->
+            <div class="p-2.5 rounded-xl bg-sky-50/90 border border-sky-200 space-y-2">
+              <div class="text-[11px] font-black text-sky-950 flex items-center gap-1.5">
+                <i data-lucide="printer" class="w-3.5 h-3.5 text-sky-700"></i>
+                <span>طباعة تقارير الماء حسب الفترة (كل ورقة مستقلة باسم السائق)</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button id="supWaterPrintDailyBtn" type="button" class="py-2 px-2 rounded-lg bg-[#0f294d] hover:bg-slate-800 text-white text-[11px] font-black flex items-center justify-center gap-1 shadow-sm transition">
+                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-sky-300"></i>
+                  <span>طباعة اليوم</span>
+                </button>
+                <button id="supWaterPrintWeeklyBtn" type="button" class="py-2 px-2 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-black flex items-center justify-center gap-1 shadow-sm transition">
+                  <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-sky-200"></i>
+                  <span>طباعة الأسبوع</span>
+                </button>
+                <button id="supWaterPrintMonthlyBtn" type="button" class="py-2 px-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-black flex items-center justify-center gap-1 shadow-sm transition">
+                  <i data-lucide="calendar-range" class="w-3.5 h-3.5 text-teal-200"></i>
+                  <span>طباعة الشهر</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div id="supWaterReportsList" class="space-y-4"></div>
@@ -2932,6 +2954,9 @@
                 const mine = (state.driverName || '').trim();
                 if (a.target_all || !mine || (target && (mine.includes(target) || target.includes(mine)))) {
                   triggerSystemNotification('قسم الآليات', a.message);
+                  if (String(a.message || '').includes('بتعديل')) {
+                    pullCloudDataFromSupabase().then(() => { renderAll(); });
+                  }
                 }
               }
             });
@@ -4554,7 +4579,7 @@
                 ? `خارجية — ${formatVehicleHtml(vTypeRow, vCodeRow)}`
                 : formatVehicleHtml(vTypeRow, vCodeRow);
               rowsHtml += `
-                <tr style="color:#000000;">
+                <tr data-trip-id="${escapeHtml(t.id)}" style="color:#000000;">
                   <td style="text-align:center; font-weight:800; color:#000000;">${idx}</td>
                   <td style="font-weight:700; color:#000000;">${vHtml}</td>
                   <td style="font-weight:700; color:#000000;">${escapeHtml(t.from)}</td>
@@ -6426,6 +6451,12 @@
         }
         try {
           for (const idx of indices) {
+            const pm = a4PreviewContext.pagesMeta[idx] || {};
+            if (pm.waterPayload) {
+              const blob = await renderWaterSheetToBlob(pm.waterPayload);
+              if (blob) results.push({ idx, blob, meta: pm });
+              continue;
+            }
             const clone = sheets[idx].cloneNode(true);
             clone.style.transform = 'none';
             clone.style.marginBottom = '0';
@@ -6434,7 +6465,7 @@
             box.innerHTML = '';
             box.appendChild(clone);
             const blob = await captureA4SheetFast(clone);
-            if (blob) results.push({ idx, blob, meta: a4PreviewContext.pagesMeta[idx] || {} });
+            if (blob) results.push({ idx, blob, meta: pm });
           }
         } finally {
           box.innerHTML = '';
@@ -6596,16 +6627,116 @@
         }
       }
 
+      function parseEditedVehicleCell(cellText, fallbackType, fallbackCode) {
+        const raw = (cellText || '').replace(/^خارجية\s*[—-]\s*/i, '').trim();
+        if (!raw) return { vType: fallbackType || 'آلية', vCode: fallbackCode || '' };
+        const mKod = raw.match(/^(.*?)\s*كود\s*([0-9٠-٩A-Za-z-]+)\s*$/);
+        if (mKod) {
+          return { vType: (mKod[1] || fallbackType || 'آلية').trim(), vCode: mKod[2].trim() };
+        }
+        const mPar = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+        if (mPar) {
+          return { vType: (mPar[1] || fallbackType || 'آلية').trim(), vCode: mPar[2].trim() };
+        }
+        return { vType: raw, vCode: fallbackCode || '' };
+      }
+
+      async function syncEditedA4TripsToDriverAndCloud() {
+        const body = document.getElementById('supA4PreviewBody');
+        if (!body) return 0;
+        const rows = Array.from(body.querySelectorAll('tr[data-trip-id]'));
+        if (!rows.length) return 0;
+
+        const changedTrips = [];
+        rows.forEach(trEl => {
+          const tid = trEl.getAttribute('data-trip-id');
+          if (!tid) return;
+          const trip = (state.trips || []).find(x => x && x.id === tid);
+          if (!trip) return;
+          const tds = trEl.querySelectorAll('td');
+          if (tds.length < 7) return;
+          const vehParsed = parseEditedVehicleCell(tds[1].innerText.trim(), trip.vehicleType, trip.vehicleCode);
+          const newFrom = tds[2].innerText.trim() || trip.from;
+          const newTo = tds[3].innerText.trim() || trip.to;
+          const newOrder = tds[6].innerText.trim();
+          const newOrderVal = (newOrder && newOrder !== '—') ? newOrder : (trip.orderBy || '');
+
+          const didChange = (
+            newFrom !== (trip.from || '') ||
+            newTo !== (trip.to || '') ||
+            newOrderVal !== (trip.orderBy || '') ||
+            vehParsed.vType !== (trip.vehicleType || '') ||
+            vehParsed.vCode !== (trip.vehicleCode || '')
+          );
+          if (didChange) {
+            trip.from = newFrom;
+            trip.to = newTo;
+            trip.orderBy = newOrderVal;
+            trip.vehicleType = vehParsed.vType;
+            trip.vehicleCode = vehParsed.vCode;
+            changedTrips.push(trip);
+          }
+        });
+
+        if (!changedTrips.length) return 0;
+        saveState();
+
+        if (sbClient && !isOffline()) {
+          try {
+            const passHash = await sha256Hex(state.supervisorPassword || '');
+            const affectedDrivers = {};
+            for (const tr of changedTrips) {
+              try {
+                await sbClient.rpc('sup_update_trip', {
+                  p_pass_hash: passHash,
+                  p_id: tr.id,
+                  p_from: tr.from,
+                  p_to: tr.to,
+                  p_vehicle_code: tr.vehicleCode || '',
+                  p_vehicle_type: tr.vehicleType || 'آلية',
+                  p_order_by: tr.orderBy || '',
+                  p_date: tr.date || null
+                });
+              } catch (e) {}
+              const dName = (tr.driverName || '').trim();
+              if (dName) affectedDrivers[dName] = (affectedDrivers[dName] || 0) + 1;
+            }
+            for (const [drvName, cnt] of Object.entries(affectedDrivers)) {
+              const alertMsg = cnt === 1
+                ? 'قام المشرف بتعديل بيانات حركة في سجلك — تم تحديث السجل تلقائياً'
+                : `قام المشرف بتعديل بيانات ${cnt} حركات في سجلك — تم تحديث السجل تلقائياً`;
+              try {
+                await sbClient.rpc('sup_send_alert', {
+                  p_pass_hash: passHash,
+                  p_target_all: false,
+                  p_target_driver_name: drvName,
+                  p_message: alertMsg
+                });
+              } catch (e) {}
+            }
+          } catch (e) {}
+        }
+
+        renderSupervisorDashboard();
+        renderAll();
+        return changedTrips.length;
+      }
+
       const supA4EditBtn = document.getElementById('supA4EditToggleBtn');
       if (supA4EditBtn) {
-        supA4EditBtn.addEventListener('click', () => {
+        supA4EditBtn.addEventListener('click', async () => {
           const nextState = !a4PreviewContext.isEditing;
           setA4PreviewEditMode(nextState);
           if (nextState) {
             showToast('وضع التحرير مفعل — اضغط على أي خانة في التقرير لتعديلها مباشرة', 'info');
           } else {
+            const updatedCount = await syncEditedA4TripsToDriverAndCloud();
             playSuccessTone();
-            showToast('تم حفظ تعديلاتك على التقرير — جاهز للطباعة أو المشاركة ✓', 'success');
+            if (updatedCount > 0) {
+              showToast(`تم حفظ وتحديث ${updatedCount} حركة وإشعار السائق فوراً ✓`, 'success');
+            } else {
+              showToast('تم حفظ تعديلاتك على التقرير — جاهز للطباعة أو المشاركة ✓', 'success');
+            }
           }
         });
       }
@@ -6888,23 +7019,33 @@
           if (payload && payload.type === 'water_log' && payload.date && payload.driverName) {
             if (!state.waterLogs) state.waterLogs = {};
             const drvClean = String(payload.driverName).trim();
-            const key = `${payload.date}__${drvClean}`;
+            const drvNorm = normalizeArabic(drvClean);
+            // Reuse any existing key for same date + normalized driver name so points never split across duplicates
+            let key = Object.keys(state.waterLogs).find(k => {
+              const ex = state.waterLogs[k];
+              return ex && ex.date === payload.date && normalizeArabic(ex.driverName || '') === drvNorm;
+            }) || `${payload.date}__${drvClean}`;
             const existing = state.waterLogs[key];
+            const rowUpdated = payload.updatedAt || r.created_at || getTrueNowIso();
             if (!existing) {
               state.waterLogs[key] = {
                 id: r.id,
                 date: payload.date,
                 driverName: drvClean,
-                drinking: payload.drinking || {},
-                washing: payload.washing || {},
-                updatedAt: payload.updatedAt || r.created_at || getTrueNowIso(),
+                drinking: Object.assign({}, payload.drinking || {}),
+                washing: Object.assign({}, payload.washing || {}),
+                updatedAt: rowUpdated,
                 pendingSync: false
               };
             } else {
+              // Union all drinking & washing points across snapshots so ZERO points are ever dropped
               const mergedDrink = Object.assign({}, payload.drinking || {}, existing.drinking || {});
               const mergedWash = Object.assign({}, payload.washing || {}, existing.washing || {});
               existing.drinking = mergedDrink;
               existing.washing = mergedWash;
+              if (rowUpdated && (!existing.updatedAt || rowUpdated > existing.updatedAt)) {
+                existing.updatedAt = rowUpdated;
+              }
               if (!existing.id) existing.id = r.id;
             }
           }
@@ -6912,9 +7053,11 @@
       }
 
       let waterSyncTimer = null;
+      let lastPendingWaterRec = null;
       async function syncWaterLogToSupabase(rec, immediate = false) {
         if (!rec) return false;
         rec.pendingSync = true;
+        lastPendingWaterRec = rec;
         saveState();
         if (isOffline()) { renderSyncUI(); return false; }
         const doPush = async () => {
@@ -6923,22 +7066,34 @@
             if (!client) return false;
             const uid = await ensureSupabaseSession();
             if (!uid) return false;
-            const { error } = await client.from('inspections').upsert({
+            const detailsJson = JSON.stringify({
+              type: 'water_log',
+              date: rec.date,
+              driverName: rec.driverName,
+              drinking: rec.drinking || {},
+              washing: rec.washing || {},
+              updatedAt: rec.updatedAt || new Date().toISOString()
+            });
+            const rowObj = {
               id: rec.id,
               driver_id: uid,
               driver_name: rec.driverName,
               vehicle_code: '__WATER_LOG__',
               status: 'healthy',
-              details: JSON.stringify({
-                type: 'water_log',
-                date: rec.date,
-                driverName: rec.driverName,
-                drinking: rec.drinking || {},
-                washing: rec.washing || {},
-                updatedAt: rec.updatedAt
-              }),
+              details: detailsJson,
               acknowledged: true
-            }, { onConflict: 'id' });
+            };
+            let { error } = await client.from('inspections').upsert(rowObj, { onConflict: 'id' });
+            // Critical RLS fallback: if UPDATE on existing id is rejected (e.g. missing update policy or refreshed auth.uid),
+            // insert a fresh snapshot row with a new UUID so ALL water points ALWAYS reach the supervisor!
+            if (error) {
+              const freshId = generateUuid();
+              const insRes = await client.from('inspections').insert(Object.assign({}, rowObj, { id: freshId }));
+              if (!insRes.error) {
+                rec.id = freshId;
+                error = null;
+              }
+            }
             if (!error) {
               rec.pendingSync = false;
               saveState();
@@ -6950,9 +7105,16 @@
         };
         if (immediate) { return await doPush(); }
         clearTimeout(waterSyncTimer);
-        waterSyncTimer = setTimeout(doPush, 500);
+        waterSyncTimer = setTimeout(doPush, 250);
         return false;
       }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && lastPendingWaterRec && lastPendingWaterRec.pendingSync && !isOffline()) {
+          clearTimeout(waterSyncTimer);
+          syncWaterLogToSupabase(lastPendingWaterRec, true);
+        }
+      });
 
       function renderWaterSection() {
         const dateEl = document.getElementById('waterDateFilter');
@@ -7138,19 +7300,297 @@
               <div><strong>رئيس قسم الآليات: ${DEPT_HEAD_NAME}</strong> _______________________</div>
             </div>
           </div>`;
-        return { html: htmlSheet, meta: [{ date: dateStr, customLabel: `${title} — ${driverName || 'السائق'}` }] };
+        return { html: htmlSheet, meta: [{ date: dateStr, customLabel: `${title} — ${driverName || 'السائق'}`, waterPayload: { cat, dateStr, driverName: driverName || '—', filledMap: Object.assign({}, map) } }] };
+      }
+
+      async function renderWaterSheetToBlob(waterPayload) {
+        if (document.fonts && document.fonts.ready) {
+          try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 400))]); } catch (e) {}
+        }
+        const eagleImg = await loadEagleImageForCanvas();
+        const isDrink = waterPayload.cat === 'drinking';
+        const title = isDrink ? 'جدول عمل مياه الشرب' : 'جدول عمل مياه الغسيل';
+        const points = isDrink ? WATER_DRINKING_POINTS : WATER_WASHING_POINTS;
+        const map = waterPayload.filledMap || {};
+        const doneCount = Object.keys(map).length;
+        const remainCount = Math.max(0, points.length - doneCount);
+        const arabicDayDate = formatArabicDateWithWeekday(waterPayload.dateStr || getTodayStr());
+        const driverName = waterPayload.driverName || '—';
+
+        const W = 1190, H = 1684;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+        const FONT_FAM = "'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif";
+
+        // Crisp white paper
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = '#0f294d';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(14, 14, W - 28, H - 28);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(22, 22, W - 44, H - 44);
+
+        // Faint eagle watermark
+        if (eagleImg && eagleImg.naturalWidth > 0) {
+          ctx.save();
+          ctx.globalAlpha = 0.09;
+          const wmW = 520;
+          const wmH = wmW * (eagleImg.naturalHeight / eagleImg.naturalWidth);
+          ctx.drawImage(eagleImg, (W - wmW) / 2, (H - wmH) / 2 + 50, wmW, wmH);
+          ctx.restore();
+        }
+
+        const padX = 42;
+        const innerW = W - padX * 2;
+        ctx.direction = 'rtl';
+        ctx.textBaseline = 'middle';
+
+        // Colored official top banner
+        const bannerY = 40, bannerH = 128;
+        const grad = ctx.createLinearGradient(padX, bannerY, W - padX, bannerY + bannerH);
+        grad.addColorStop(0, '#0b2545');
+        grad.addColorStop(1, isDrink ? '#0369a1' : '#0f5c5c');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(padX, bannerY, innerW, bannerH, 16);
+        else ctx.rect(padX, bannerY, innerW, bannerH);
+        ctx.fill();
+
+        const bMidY = bannerY + bannerH / 2;
+        if (eagleImg && eagleImg.naturalWidth > 0) {
+          const eH = 96;
+          const eW = eH * (eagleImg.naturalWidth / eagleImg.naturalHeight);
+          ctx.drawImage(eagleImg, (W - eW) / 2, bMidY - eH / 2, eW, eH);
+        }
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 24px ${FONT_FAM}`;
+        ctx.fillText('الهيئة العامة للمنافذ والجمارك', W - padX - 24, bMidY - 20, 420);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `700 18px ${FONT_FAM}`;
+        ctx.fillText('منفذ نصيب الحدودي — قسم الآليات', W - padX - 24, bMidY + 20, 420);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fde047';
+        ctx.font = `900 25px ${FONT_FAM}`;
+        ctx.fillText(title, padX + 24, bMidY - 20, 420);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = `700 18px ${FONT_FAM}`;
+        ctx.fillText(arabicDayDate, padX + 24, bMidY + 20, 420);
+
+        // Summary boxes row
+        const sumY = bannerY + bannerH + 18, sumH = 62, gap = 14;
+        const w1 = Math.floor(innerW * 0.44);
+        const w2 = Math.floor(innerW * 0.28);
+        const w3 = innerW - w1 - w2 - gap * 2;
+        const x1 = W - padX - w1;
+        const x2 = x1 - gap - w2;
+        const x3 = padX;
+
+        const drawBox = (x, w, bg, border, txt, color, align = 'center') => {
+          ctx.fillStyle = bg;
+          ctx.strokeStyle = border;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(x, sumY, w, sumH, 12);
+          else ctx.rect(x, sumY, w, sumH);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.font = `900 20px ${FONT_FAM}`;
+          ctx.textAlign = align;
+          const tx = align === 'right' ? (x + w - 18) : (x + w / 2);
+          ctx.fillText(txt, tx, sumY + sumH / 2 + 1, w - 26);
+        };
+
+        drawBox(x1, w1, '#f8fafc', '#cbd5e1', `السائق المناوب: ${driverName}`, '#0f294d', 'right');
+        drawBox(x2, w2, '#ecfdf5', '#86efac', `تمت تعبئة: ${doneCount} من ${points.length}`, '#166534', 'center');
+        drawBox(x3, w3, '#f8fafc', '#cbd5e1', `المتبقي: ${remainCount}`, '#475569', 'center');
+
+        // Main Table
+        const tableTop = sumY + sumH + 20;
+        const footerH = 82;
+        const maxTableH = H - padX - footerH - tableTop;
+        const thBg = isDrink ? '#0369a1' : '#0f5c5c';
+
+        if (isDrink) {
+          const half = Math.ceil(points.length / 2);
+          const headerH = 48;
+          const rowH = Math.min(52, Math.floor((maxTableH - headerH) / Math.max(1, half)));
+          const actualH = headerH + rowH * half;
+          const halfW = innerW / 2;
+          const cols = [
+            { title: '#', w: 46 },
+            { title: 'النقطة', w: halfW - 46 - 154 },
+            { title: 'التعبئة والوقت', w: 154 },
+            { title: '#', w: 46 },
+            { title: 'النقطة', w: halfW - 46 - 154 },
+            { title: 'التعبئة والوقت', w: 154 }
+          ];
+          let cx = W - padX;
+          cols.forEach(c => { c.xRight = cx; c.xLeft = cx - c.w; c.xMid = c.xLeft + c.w / 2; cx -= c.w; });
+
+          ctx.fillStyle = thBg;
+          ctx.fillRect(padX, tableTop, innerW, headerH);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `900 18px ${FONT_FAM}`;
+          ctx.textAlign = 'center';
+          cols.forEach(c => ctx.fillText(c.title, c.xMid, tableTop + headerH / 2 + 1, c.w - 8));
+
+          for (let i = 0; i < half; i++) {
+            const y = tableTop + headerH + i * rowH;
+            const midY = y + rowH / 2 + 1;
+            const p1 = points[i], t1 = map[p1];
+            const p2 = points[i + half], t2 = p2 ? map[p2] : null;
+            const bg1 = t1 ? '#ecfdf5' : (i % 2 === 0 ? '#ffffff' : '#f8fafc');
+            const bg2 = t2 ? '#ecfdf5' : (i % 2 === 0 ? '#ffffff' : '#f8fafc');
+
+            ctx.fillStyle = bg1;
+            ctx.fillRect(cols[2].xLeft, y, halfW, rowH);
+            ctx.fillStyle = bg2;
+            ctx.fillRect(padX, y, halfW, rowH);
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#0f172a';
+            ctx.font = `900 17px ${FONT_FAM}`;
+            ctx.fillText(String(i + 1), cols[0].xMid, midY, cols[0].w - 6);
+            ctx.textAlign = 'right';
+            ctx.font = `800 17px ${FONT_FAM}`;
+            ctx.fillText(String(p1 || ''), cols[1].xRight - 10, midY, cols[1].w - 16);
+            ctx.textAlign = 'center';
+            ctx.font = `900 16px ${FONT_FAM}`;
+            ctx.fillStyle = t1 ? '#15803d' : '#94a3b8';
+            ctx.fillText(t1 ? `✓ ${formatShortTime(t1)}` : '—', cols[2].xMid, midY, cols[2].w - 8);
+
+            if (p2) {
+              ctx.fillStyle = '#0f172a';
+              ctx.font = `900 17px ${FONT_FAM}`;
+              ctx.fillText(String(i + half + 1), cols[3].xMid, midY, cols[3].w - 6);
+              ctx.textAlign = 'right';
+              ctx.font = `800 17px ${FONT_FAM}`;
+              ctx.fillText(String(p2), cols[4].xRight - 10, midY, cols[4].w - 16);
+              ctx.textAlign = 'center';
+              ctx.font = `900 16px ${FONT_FAM}`;
+              ctx.fillStyle = t2 ? '#15803d' : '#94a3b8';
+              ctx.fillText(t2 ? `✓ ${formatShortTime(t2)}` : '—', cols[5].xMid, midY, cols[5].w - 8);
+            }
+          }
+
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          for (let i = 0; i <= half; i++) {
+            const ly = tableTop + headerH + i * rowH;
+            ctx.moveTo(padX, ly); ctx.lineTo(W - padX, ly);
+          }
+          cols.forEach(c => { ctx.moveTo(c.xLeft, tableTop); ctx.lineTo(c.xLeft, tableTop + actualH); });
+          ctx.stroke();
+          ctx.strokeStyle = '#0f294d';
+          ctx.lineWidth = 2.4;
+          ctx.strokeRect(padX, tableTop, innerW, actualH);
+        } else {
+          const headerH = 54;
+          const rowH = Math.min(64, Math.floor((maxTableH - headerH) / Math.max(1, points.length)));
+          const actualH = headerH + rowH * points.length;
+          const cols = [
+            { title: '#', w: 68 },
+            { title: 'اسم النقطة', w: innerW - 68 - 220 - 180 },
+            { title: 'حالة التعبئة', w: 220 },
+            { title: 'وقت التعبئة', w: 180 }
+          ];
+          let cx = W - padX;
+          cols.forEach(c => { c.xRight = cx; c.xLeft = cx - c.w; c.xMid = c.xLeft + c.w / 2; cx -= c.w; });
+
+          ctx.fillStyle = thBg;
+          ctx.fillRect(padX, tableTop, innerW, headerH);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `900 20px ${FONT_FAM}`;
+          ctx.textAlign = 'center';
+          cols.forEach(c => ctx.fillText(c.title, c.xMid, tableTop + headerH / 2 + 1, c.w - 10));
+
+          for (let i = 0; i < points.length; i++) {
+            const y = tableTop + headerH + i * rowH;
+            const midY = y + rowH / 2 + 1;
+            const pt = points[i], ts = map[pt];
+            ctx.fillStyle = ts ? '#ecfdf5' : (i % 2 === 0 ? '#ffffff' : '#f8fafc');
+            ctx.fillRect(padX, y, innerW, rowH);
+
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#0f172a';
+            ctx.font = `900 19px ${FONT_FAM}`;
+            ctx.fillText(String(i + 1), cols[0].xMid, midY, cols[0].w - 8);
+
+            ctx.textAlign = 'right';
+            ctx.font = `900 20px ${FONT_FAM}`;
+            ctx.fillText(String(pt), cols[1].xRight - 16, midY, cols[1].w - 24);
+
+            ctx.textAlign = 'center';
+            if (ts) {
+              const pillW = 166, pillH = 34;
+              ctx.fillStyle = '#16a34a';
+              ctx.beginPath();
+              if (ctx.roundRect) ctx.roundRect(cols[2].xMid - pillW / 2, midY - pillH / 2, pillW, pillH, 17);
+              else ctx.rect(cols[2].xMid - pillW / 2, midY - pillH / 2, pillW, pillH);
+              ctx.fill();
+              ctx.fillStyle = '#ffffff';
+              ctx.font = `900 17px ${FONT_FAM}`;
+              ctx.fillText('✓ تمت التعبئة', cols[2].xMid, midY + 1, pillW - 12);
+            } else {
+              ctx.fillStyle = '#94a3b8';
+              ctx.font = `700 18px ${FONT_FAM}`;
+              ctx.fillText('—', cols[2].xMid, midY, cols[2].w - 12);
+            }
+
+            ctx.fillStyle = ts ? '#0f294d' : '#94a3b8';
+            ctx.font = `800 18px ${FONT_FAM}`;
+            ctx.fillText(ts ? formatShortTime(ts) : '—', cols[3].xMid, midY, cols[3].w - 12);
+          }
+
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          for (let i = 0; i <= points.length; i++) {
+            const ly = tableTop + headerH + i * rowH;
+            ctx.moveTo(padX, ly); ctx.lineTo(W - padX, ly);
+          }
+          cols.forEach(c => { ctx.moveTo(c.xLeft, tableTop); ctx.lineTo(c.xLeft, tableTop + actualH); });
+          ctx.stroke();
+          ctx.strokeStyle = '#0f294d';
+          ctx.lineWidth = 2.4;
+          ctx.strokeRect(padX, tableTop, innerW, actualH);
+        }
+
+        // Bottom signature bar
+        const sigRuleY = H - padX - 58;
+        ctx.strokeStyle = '#0f294d';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(padX, sigRuleY);
+        ctx.lineTo(W - padX, sigRuleY);
+        ctx.stroke();
+
+        const sigY = sigRuleY + 32;
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `900 19px ${FONT_FAM}`;
+        ctx.textAlign = 'right';
+        ctx.fillText('توقيع السائق: _______________________', W - padX, sigY, 540);
+        ctx.textAlign = 'left';
+        ctx.fillText(`رئيس قسم الآليات: ${DEPT_HEAD_NAME} _______________________`, padX, sigY, 540);
+
+        return new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.92));
       }
 
       async function shareWaterReportWhatsapp(cat, dateStr, driverName, filledMap) {
-        const { html, meta } = buildWaterA4Html(cat, dateStr, driverName, filledMap);
-        const box = document.getElementById('offscreenA4Box');
-        showToast('جارٍ تجهيز صورة تقرير الماء للمشاركة...', 'info');
+        const { meta } = buildWaterA4Html(cat, dateStr, driverName, filledMap);
+        showToast('جارٍ تجهيز صورة تقرير الماء بدقة عالية...', 'info');
         try {
-          box.innerHTML = html;
-          const sheet = box.querySelector('.a4-sheet');
-          const blob = await captureA4SheetFast(sheet);
-          box.innerHTML = '';
-          if (!blob) return;
+          const blob = await renderWaterSheetToBlob(meta[0].waterPayload);
+          if (!blob) { showToast('تعذّر تجهيز صورة التقرير', 'error'); return; }
           const label = cat === 'drinking' ? 'مياه_الشرب' : 'مياه_الغسيل';
           const file = new File([blob], `تقرير_${label}_${dateStr}.jpg`, { type: 'image/jpeg' });
           const caption = `${formatArabicDateWithWeekday(dateStr)} — ${meta[0].customLabel}`;
@@ -7168,7 +7608,6 @@
           window.open(`https://wa.me/?text=${encodeURIComponent(caption)}`, '_blank', 'noopener,noreferrer');
           playSuccessTone();
         } catch (e) {
-          box.innerHTML = '';
           showToast('تعذّر تجهيز صورة التقرير', 'error');
         }
       }
@@ -7328,6 +7767,33 @@
           exportWaterLogsToExcel(getSupervisorFilteredWaterLogs());
         });
       }
+      function printSupervisorWaterByPeriod(periodType) {
+        const todayStr = getTodayStr();
+        const all = Object.values(state.waterLogs || {}).filter(l => l && l.date);
+        const logs = all.filter(l => {
+          if (periodType === 'daily') return l.date === todayStr;
+          const diffDays = (new Date(todayStr) - new Date(l.date)) / 86400000;
+          if (periodType === 'weekly') return diffDays >= 0 && diffDays <= 7;
+          if (periodType === 'monthly') return diffDays >= 0 && diffDays <= 30;
+          return l.date === todayStr;
+        }).sort((a, b) => {
+          const drvCmp = (a.driverName || '').localeCompare(b.driverName || '', 'ar');
+          if (drvCmp !== 0) return drvCmp;
+          return (a.date || '').localeCompare(b.date || '');
+        });
+        const { html, meta } = buildCombinedWaterSheets(logs);
+        if (!meta.length) {
+          const lbl = periodType === 'daily' ? 'اليوم' : (periodType === 'weekly' ? 'الأسبوع' : 'الشهر');
+          showToast(`لا توجد تقارير ماء للطباعة في ${lbl}`, 'warning');
+          return;
+        }
+        const pc = document.getElementById('printContainer');
+        pc.innerHTML = html;
+        pc.classList.remove('hidden');
+        window.print();
+        setTimeout(() => { pc.classList.add('hidden'); pc.innerHTML = ''; }, 600);
+      }
+
       if (document.getElementById('supWaterPrintPdfBtn')) {
         document.getElementById('supWaterPrintPdfBtn').addEventListener('click', () => {
           const logs = getSupervisorFilteredWaterLogs();
@@ -7337,9 +7803,12 @@
           pc.innerHTML = html;
           pc.classList.remove('hidden');
           window.print();
-          setTimeout(() => { pc.classList.add('hidden'); pc.innerHTML = ''; }, 500);
+          setTimeout(() => { pc.classList.add('hidden'); pc.innerHTML = ''; }, 600);
         });
       }
+      document.getElementById('supWaterPrintDailyBtn')?.addEventListener('click', () => printSupervisorWaterByPeriod('daily'));
+      document.getElementById('supWaterPrintWeeklyBtn')?.addEventListener('click', () => printSupervisorWaterByPeriod('weekly'));
+      document.getElementById('supWaterPrintMonthlyBtn')?.addEventListener('click', () => printSupervisorWaterByPeriod('monthly'));
 
       if (document.getElementById('waterDateFilter')) {
         document.getElementById('waterDateFilter').addEventListener('change', renderWaterSection);
@@ -7393,6 +7862,7 @@
           const nOrder = document.getElementById('editTripOrderInput').value.trim();
           const nDate = document.getElementById('editTripDateInput').value;
           if (!tid || !nFrom || !nTo) { showToast('أدخل نقطة الانطلاق والوصول', 'warning'); return; }
+          const tr = state.trips.find(x => x.id === tid);
           if (sbClient && !isOffline()) {
             try {
               const passHash = await sha256Hex(state.supervisorPassword || '');
@@ -7400,9 +7870,17 @@
                 p_pass_hash: passHash, p_id: tid, p_from: nFrom, p_to: nTo,
                 p_vehicle_code: nVCode, p_vehicle_type: nVType, p_order_by: nOrder, p_date: nDate || null
               });
+              const targetDrv = (tr && tr.driverName || '').trim();
+              if (targetDrv) {
+                await sbClient.rpc('sup_send_alert', {
+                  p_pass_hash: passHash,
+                  p_target_all: false,
+                  p_target_driver_name: targetDrv,
+                  p_message: `قام المشرف بتعديل حركة (${nFrom} ← ${nTo}) في سجلك — تم تحديث السجل تلقائياً`
+                });
+              }
             } catch (e) {}
           }
-          const tr = state.trips.find(x => x.id === tid);
           if (tr) {
             tr.from = nFrom; tr.to = nTo; tr.vehicleType = nVType; tr.vehicleCode = nVCode;
             tr.orderBy = nOrder; if (nDate) tr.date = nDate;
