@@ -1376,6 +1376,14 @@
               <label for="extVehicleCodeInput" class="block text-xs font-extrabold text-slate-700 mb-1.5">كود الآلية (بحث بالكود حصراً)</label>
               <input id="extVehicleCodeInput" type="text" inputmode="numeric" placeholder="أدخل كود الآلية (1 - 124)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 text-sm font-bold focus:outline-none focus:border-[#0f294d]" />
               <div id="extVehFleetPreview" class="hidden mt-2"></div>
+              <label class="mt-2 flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 cursor-pointer select-none transition">
+                <input id="extNoCodeCheckbox" type="checkbox" class="w-4 h-4 accent-amber-600 rounded shrink-0" />
+                <span class="text-xs font-black text-amber-900">سيارة بدون كود (سيارة جديدة للمهام الخارجية)</span>
+              </label>
+              <div id="extCustomVehWrap" class="hidden mt-2">
+                <label for="extCustomVehInput" class="block text-[11px] font-extrabold text-slate-700 mb-1">وصف السيارة الجديدة (اختياري)</label>
+                <input id="extCustomVehInput" type="text" placeholder="مثال: فان أبيض جديد / بيك أب جديد" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-amber-400 text-slate-900 text-sm font-bold focus:outline-none focus:border-amber-600" />
+              </div>
             </div>
             <div>
               <label for="extOrderSelect" class="block text-xs font-extrabold text-slate-700 mb-1.5">اسم أمر الحركة (اختيار يدوي)</label>
@@ -3812,6 +3820,16 @@
         return '';
       }
 
+      function requireDriverNameOnly() {
+        if (!((state.driverName || '').trim())) {
+          playErrorTone();
+          showToast('يرجى كتابة وتوثيق اسم السائق أولاً من الإعدادات', 'warning');
+          switchSection('settings');
+          return false;
+        }
+        return true;
+      }
+
       function requireIdentity() {
         const missingMsg = getMissingIdentityMessage();
         if (missingMsg) {
@@ -3829,6 +3847,8 @@
       }
 
       function requireEndOdoForDriverReport() {
+        const hasNoCodeTrips = Array.isArray(state.trips) && state.trips.some(t => t && (t.vehicleCode === 'بدون كود' || t.type === 'external'));
+        if (hasNoCodeTrips) return requireDriverNameOnly();
         if (!requireIdentity()) return false;
         return true;
       }
@@ -4418,12 +4438,23 @@
       function formatVehicleText(rawType, rawCode) {
         const { vType, vCode } = cleanVehicleParts(rawType, rawCode);
         if (!vCode || vCode === '—') return vType;
+        if (vCode === 'بدون كود') {
+          if (!vType || vType === 'آلية' || vType.includes('بدون كود')) return vType && vType !== 'آلية' ? vType : 'سيارة بدون كود';
+          return `${vType} (بدون كود)`;
+        }
         return `${vType} كود ${vCode}`;
       }
 
       function formatVehicleHtml(rawType, rawCode) {
         const { vType, vCode } = cleanVehicleParts(rawType, rawCode);
         if (!vCode || vCode === '—') return escapeHtml(vType);
+        if (vCode === 'بدون كود') {
+          const cleanLabel = (!vType || vType === 'آلية' || vType.includes('بدون كود')) ? (vType && vType !== 'آلية' ? vType : 'سيارة بدون كود') : vType;
+          if (cleanLabel.includes('بدون كود')) {
+            return `<span style="color:#b45309; font-weight:900;">${escapeHtml(cleanLabel)}</span>`;
+          }
+          return `${escapeHtml(cleanLabel)} <span style="color:#b45309; font-weight:900;">(بدون كود)</span>`;
+        }
         return `${escapeHtml(vType)} كود <span style="color:#0369a1; font-weight:900;">${escapeHtml(vCode)}</span>`;
       }
 
@@ -4435,14 +4466,17 @@
         return formatted;
       }
 
-      function confirmDeparture(type, fromPoint, toPoint, orderText, overrideCode, vehicleStatus, optStartOdo, optEndOdo) {
+      function confirmDeparture(type, fromPoint, toPoint, orderText, overrideCode, vehicleStatus, optStartOdo, optEndOdo, overrideType) {
         const shift = getCurrentShift();
         if (orderText) shift.commanderName = orderText;
+        const isNoCodeOverride = String(overrideCode || '').trim() === 'بدون كود';
         const effCodeRaw = (overrideCode && String(overrideCode).trim()) ? String(overrideCode).trim() : state.vehicleCode;
-        const effFleet = lookupFleetVehicle(effCodeRaw);
-        const effCode = effFleet ? effFleet.code : effCodeRaw;
-        const effType = effFleet ? effFleet.fullName : (state.vehicleType || 'آلية');
-        if (overrideCode && String(overrideCode).trim()) {
+        const effFleet = isNoCodeOverride ? null : lookupFleetVehicle(effCodeRaw);
+        const effCode = isNoCodeOverride ? 'بدون كود' : (effFleet ? effFleet.code : effCodeRaw);
+        const effType = isNoCodeOverride
+          ? ((overrideType && String(overrideType).trim()) || 'سيارة بدون كود')
+          : (effFleet ? effFleet.fullName : ((overrideType && String(overrideType).trim()) || state.vehicleType || 'آلية'));
+        if (!isNoCodeOverride && overrideCode && String(overrideCode).trim()) {
           state.vehicleCode = effCode;
           if (effFleet) state.vehicleType = effFleet.fullName;
         }
@@ -7351,22 +7385,49 @@
         document.getElementById('extMaintNoteWrap').classList.remove('hidden');
       });
 
+      if (document.getElementById('extNoCodeCheckbox')) {
+        document.getElementById('extNoCodeCheckbox').addEventListener('change', (e) => {
+          const checked = !!e.target.checked;
+          const codeIn = document.getElementById('extVehicleCodeInput');
+          const previewEl = document.getElementById('extVehFleetPreview');
+          const customWrap = document.getElementById('extCustomVehWrap');
+          if (codeIn) {
+            codeIn.disabled = checked;
+            codeIn.classList.toggle('opacity-50', checked);
+            if (checked) codeIn.value = '';
+          }
+          if (previewEl && checked) { previewEl.innerHTML = ''; previewEl.classList.add('hidden'); }
+          if (customWrap) customWrap.classList.toggle('hidden', !checked);
+        });
+      }
+
       document.getElementById('startExternalMissionBtn').addEventListener('click', () => {
-        if (!requirePreDepartureChecks()) return;
+        const isNoCodeCar = !!(document.getElementById('extNoCodeCheckbox')?.checked);
+        const typedExtCode = (document.getElementById('extVehicleCodeInput')?.value || '').trim();
+        if (isNoCodeCar || (typedExtCode && lookupFleetVehicle(typedExtCode))) {
+          if (!requireDriverNameOnly()) return;
+        } else {
+          if (!requirePreDepartureChecks()) return;
+        }
         if (state.activeTrip) {
           showToast('أنهِ الحركة النشطة من الرئيسية أولاً قبل بدء مهمة خارجية', 'warning');
           return;
         }
         const fromPt = document.getElementById('extStartInput').value.trim();
         const destPt = document.getElementById('extDestInput').value.trim();
-        const vCode = document.getElementById('extVehicleCodeInput').value.trim() || state.vehicleCode;
+        const vCode = isNoCodeCar ? 'بدون كود' : (typedExtCode || state.vehicleCode);
+        const customVehName = isNoCodeCar ? ((document.getElementById('extCustomVehInput')?.value || '').trim() || 'سيارة بدون كود') : '';
         const orderBy = document.getElementById('extOrderSelect').value;
         const maintNote = document.getElementById('extMaintNoteInput').value.trim();
         const optStartOdo = document.getElementById('extStartOdoInput').value.trim();
         const optEndOdo = document.getElementById('extEndOdoInput').value.trim();
 
         if (!fromPt || !destPt || !vCode) {
-          showToast('يرجى تعبئة مكان الانطلاق ومكان المهمة وكود الآلية', 'error');
+          showToast('يرجى تعبئة مكان الانطلاق ومكان المهمة وكود الآلية (أو تفعيل خيار سيارة بدون كود)', 'error');
+          return;
+        }
+        if (!isNoCodeCar && !lookupFleetVehicle(vCode) && !state.vehicleType) {
+          showToast('كود الآلية غير مسجّل في السجل المعتمد (1 – 124)، أو فعّل خيار «سيارة بدون كود»', 'warning');
           return;
         }
         if (!orderBy) {
@@ -7389,11 +7450,16 @@
           state.inspections.unshift(inspObj);
           if (!isOffline()) { pushInspectionToSupabase(inspObj); }
         }
-        confirmDeparture('external', fromPt, destPt, orderBy, vCode, extVehicleStatus, optStartOdo, optEndOdo);
+        confirmDeparture('external', fromPt, destPt, orderBy, vCode, extVehicleStatus, optStartOdo, optEndOdo, customVehName);
         document.getElementById('extDestInput').value = '';
         document.getElementById('extMaintNoteInput').value = '';
         document.getElementById('extStartOdoInput').value = '';
         document.getElementById('extEndOdoInput').value = '';
+        if (document.getElementById('extCustomVehInput')) document.getElementById('extCustomVehInput').value = '';
+        if (document.getElementById('extNoCodeCheckbox')) {
+          document.getElementById('extNoCodeCheckbox').checked = false;
+          document.getElementById('extNoCodeCheckbox').dispatchEvent(new Event('change'));
+        }
         switchSection('home');
       });
 
@@ -7620,7 +7686,7 @@
           }).join('');
           box.querySelectorAll('[data-water-pt]').forEach(btn => {
             btn.addEventListener('click', () => {
-              if (!requireIdentity()) return;
+              if (!requireDriverNameOnly()) return;
               const c = btn.getAttribute('data-water-cat');
               const p = btn.getAttribute('data-water-pt');
               const cur = ensureWaterLogRecord(dateStr, state.driverName);
